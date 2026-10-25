@@ -1,0 +1,2652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mason 泥瓦匠 — 从 Gerber 到 3D 打印钢网</title>
+<meta name="description" content="Mason 是一款开源桌面工具：拖入嘉立创 Gerber ZIP，一键生成可 3D 打印的 PCB 锡膏印刷钢网与夹具。Windows / macOS / Linux 全平台，内置引擎零配置。" />
+<meta name="keywords" content="钢网夹具,PCB钢网,3D打印钢网,Gerber转钢网,锡膏印刷,嘉立创钢网,Mason泥瓦匠,开源PCB工具" />
+<link rel="canonical" href="https://ningzixi.github.io/mason/" />
+<!-- Open Graph / Twitter 分享卡片 -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Mason 泥瓦匠" />
+<meta property="og:title" content="Mason 泥瓦匠 — 从 Gerber 到 3D 打印钢网" />
+<meta property="og:description" content="拖入嘉立创 Gerber ZIP，一键生成可 3D 打印的 PCB 锡膏印刷钢网与夹具。开源 · 免费 · 跨平台 · 零云依赖。" />
+<meta property="og:url" content="https://ningzixi.github.io/mason/" />
+<meta property="og:image" content="https://ningzixi.github.io/mason/assets/og.png" />
+<meta property="og:image:width" content="1024" />
+<meta property="og:image:height" content="640" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Mason 泥瓦匠 — 从 Gerber 到 3D 打印钢网" />
+<meta name="twitter:description" content="拖入 Gerber ZIP，一键生成可 3D 打印的 PCB 锡膏印刷钢网与夹具。开源 · 跨平台。" />
+<meta name="twitter:image" content="https://ningzixi.github.io/mason/assets/og.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M14 14 L50 14 L50 26 L26 26 L26 38 L50 38 L50 50 L14 50' fill='none' stroke='%233E7D62' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='14' cy='14' r='5' fill='%233E7D62'/%3E%3Ccircle cx='14' cy='50' r='5' fill='%23E07A3C'/%3E%3C/svg%3E" />
+<style>
+  :root{
+    --green:#3E7D62;
+    --green-hover:#4A8A70;
+    --green-active:#32684F;
+    --green-accent:#5A9B7F;
+    --green-light:#E8F1EC;
+    --green-soft:#F1F7F4;
+    --orange:#E07A3C;
+    --ink:#22302B;
+    --ink-2:#5A6B63;
+    --line:#D8E4DD;
+    --paper:#FDFEFD;
+    --base-blue:#4C6F94;
+    --cover-amber:#D9913D;
+    --radius:14px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:var(--font);
+    color:var(--ink);
+    background:var(--paper);
+    line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 28px}
+
+  /* ---------- Keyframes ---------- */
+  @keyframes float-slow{
+    0%,100%{transform:translateY(var(--parallax-y,0px))}
+    50%{transform:translateY(calc(var(--parallax-y,0px) - 4px))}
+  }
+  @keyframes float-mid{
+    0%,100%{transform:translateY(var(--parallax-y,0px))}
+    50%{transform:translateY(calc(var(--parallax-y,0px) - 6px))}
+  }
+  @keyframes float-fast{
+    0%,100%{transform:translateY(var(--parallax-y,0px))}
+    50%{transform:translateY(calc(var(--parallax-y,0px) - 3px))}
+  }
+  @keyframes enter-y{
+    from{opacity:0;transform:translateY(calc(36px + var(--parallax-y,0px)))}
+    to{opacity:1;transform:translateY(var(--parallax-y,0px))}
+  }
+  @keyframes dash-draw{
+    from{stroke-dashoffset:400}
+    to{stroke-dashoffset:0}
+  }
+  @keyframes pulse-glow{
+    0%,100%{box-shadow:0 4px 14px rgba(62,125,98,.25),0 0 0 0 rgba(62,125,98,.35)}
+    50%{box-shadow:0 4px 14px rgba(62,125,98,.25),0 0 0 8px rgba(62,125,98,0)}
+  }
+  @keyframes drift-1{
+    0%,100%{transform:translate(0,0) scale(1)}
+    50%{transform:translate(40px,-28px) scale(1.08)}
+  }
+  @keyframes drift-2{
+    0%,100%{transform:translate(0,0) scale(1)}
+    50%{transform:translate(-30px,22px) scale(0.92)}
+  }
+  @keyframes bg-fade{
+    from{opacity:0}
+    to{opacity:1}
+  }
+  @keyframes shimmer{
+    0%{background-position:-200% 0}
+    100%{background-position:200% 0}
+  }
+  @keyframes hl-flow{
+    0%{background-position:-120% 0}
+    100%{background-position:220% 0}
+  }
+  @keyframes node-blink{
+    0%,70%,100%{opacity:.25;transform:scale(1)}
+    80%{opacity:1;transform:scale(1.4)}
+  }
+  @keyframes trace-flow{
+    0%{stroke-dashoffset:200}
+    100%{stroke-dashoffset:-200}
+  }
+  @keyframes part-glow{
+    0%,100%{filter:drop-shadow(0 6px 12px rgba(62,125,98,.18))}
+    50%{filter:drop-shadow(0 10px 22px rgba(62,125,98,.32))}
+  }
+  @keyframes step-connector{
+    0%{background-position:-200% 0}
+    100%{background-position:200% 0}
+  }
+
+  /* ---------- Nav ---------- */
+  nav{
+    position:sticky;top:0;z-index:50;
+    background:rgba(253,254,253,.72);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+    transition:box-shadow .3s ease,background .3s ease;
+  }
+  nav.is-scrolled{
+    background:rgba(253,254,253,.94);
+    box-shadow:0 6px 24px rgba(34,48,43,.08);
+  }
+  .nav-inner{display:flex;align-items:center;gap:12px;height:64px}
+  .nav-logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:.5px}
+  .nav-logo svg{width:30px;height:30px;display:block}
+  .nav-logo .cn{font-size:12px;font-weight:500;color:var(--ink-2);letter-spacing:3px;margin-left:2px}
+  .nav-links{margin-left:auto;display:flex;align-items:center;gap:26px;font-size:14.5px;color:var(--ink-2)}
+  .nav-links a{position:relative}
+  .nav-links a::after{
+    content:"";position:absolute;left:0;bottom:-4px;height:2px;width:0;
+    background:var(--green);transition:width .25s ease;
+  }
+  .nav-links a:hover{color:var(--green)}
+  .nav-links a:hover::after{width:100%}
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;
+    border-radius:10px;font-weight:600;cursor:pointer;
+    transition:background .15s ease,transform .15s ease,box-shadow .2s ease,color .15s;
+    border:1px solid transparent;
+  }
+  .btn-github{
+    padding:8px 16px;font-size:14px;color:var(--ink);
+    border-color:var(--line);background:#fff;
+  }
+  .btn-github:hover{border-color:var(--green-accent);color:var(--green);transform:translateY(-1px)}
+  .btn-primary{
+    padding:14px 28px;font-size:16px;color:#fff;background:var(--green);
+    box-shadow:0 4px 14px rgba(62,125,98,.25);
+  }
+  .btn-primary:hover{
+    background:var(--green-hover);
+    transform:translateY(-2px);
+    animation:pulse-glow 2.2s ease-out infinite;
+  }
+  .btn-primary:active{background:var(--green-active);transform:translateY(0)}
+  .btn-ghost{
+    padding:13px 22px;font-size:15px;color:var(--green);
+    border-color:var(--green-accent);background:#fff;
+  }
+  .btn-ghost:hover{background:var(--green-light);transform:translateY(-1px)}
+
+  /* ---------- Hero ---------- */
+  .hero{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+  /* 背景漂浮光斑 */
+  .hero-bg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  /* Canvas 粒子 */
+  .hero-canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
+  .hero-bg::before,
+  .hero-bg::after{
+    content:"";position:absolute;border-radius:50%;
+    filter:blur(60px);opacity:.55;
+  }
+  .hero-bg::before{
+    width:380px;height:380px;background:radial-gradient(circle,#3E7D62 0%,transparent 70%);
+    top:-120px;right:10%;animation:drift-1 12s ease-in-out infinite;
+  }
+  .hero-bg::after{
+    width:320px;height:320px;background:radial-gradient(circle,#5A9B7F 0%,transparent 70%);
+    bottom:-100px;left:-60px;animation:drift-2 10s ease-in-out infinite;
+  }
+  .hero-grid-overlay{
+    position:absolute;inset:0;pointer-events:none;opacity:.25;
+    background-image:
+      linear-gradient(#3E7D62 1px,transparent 1px),
+      linear-gradient(90deg,#3E7D62 1px,transparent 1px);
+    background-size:40px 40px;
+    mask-image:radial-gradient(ellipse at 70% 50%,black 20%,transparent 70%);
+    -webkit-mask-image:radial-gradient(ellipse at 70% 50%,black 20%,transparent 70%);
+    will-change:transform;
+  }
+  /* Hero 鼠标视差 */
+  .hero{perspective:1200px}
+  .hero-visual{transform-style:preserve-3d;will-change:transform}
+  .hero-visual [data-depth]{will-change:transform}
+
+  /* feat 卡片 3D tilt */
+  .feat{transform-style:preserve-3d;will-change:transform}
+  .feat .feat-icon,.feat h3,.feat p{transform:translateZ(0);transform-style:preserve-3d}
+
+  /* PCB 走线装饰 */
+  .pcb-trace{
+    position:absolute;pointer-events:none;
+    stroke:#3E7D62;stroke-width:1.5;fill:none;opacity:.22;
+    top:180px;left:0;right:0;bottom:0;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 20px,black 60px);
+    mask-image:linear-gradient(to bottom,transparent 0,transparent 20px,black 60px);
+  }
+  .pcb-trace .trace-path{
+    stroke-dasharray:6 8;
+    animation:trace-flow 3.2s linear infinite;
+  }
+  .pcb-node{
+    fill:#3E7D62;opacity:.3;transform-origin:center;transform-box:fill-box;
+  }
+  .pcb-node.node-1{animation:node-blink 3.8s ease-in-out infinite}
+  .pcb-node.node-2{animation:node-blink 3.8s ease-in-out infinite 1.1s}
+  .pcb-node.node-3{animation:node-blink 3.8s ease-in-out infinite 2.2s}
+  .pcb-node.node-4{animation:node-blink 3.8s ease-in-out infinite 0.5s}
+  .hero-inner{
+    position:relative;display:flex;align-items:center;gap:56px;
+    padding:84px 0 92px;
+  }
+  .hero-text{flex:1.1;min-width:0}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:13px;letter-spacing:2px;color:var(--green);
+    background:var(--green-light);border:1px solid var(--line);
+    padding:5px 14px;border-radius:999px;font-weight:600;
+    animation:enter-y .6s ease-out both;
+  }
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse-glow 2.4s ease-out infinite}
+  h1{
+    font-size:46px;line-height:1.25;font-weight:800;letter-spacing:1px;
+    margin:22px 0 16px;
+    animation:enter-y .7s .08s ease-out both;
+  }
+  h1 .hl{
+    color:var(--green);
+    background:linear-gradient(100deg,#32684F 0%,#3E7D62 25%,#69AB8C 50%,#3E7D62 75%,#32684F 100%);
+    background-size:220% 100%;
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    animation:hl-flow 6s linear infinite;
+  }
+  .hero-sub{font-size:17px;color:var(--ink-2);max-width:480px;animation:enter-y .7s .16s ease-out both}
+  .hero-sub b{color:var(--ink);font-weight:600}
+  .hero-cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:34px;align-items:center;animation:enter-y .7s .24s ease-out both}
+  .os-row{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap;animation:enter-y .7s .32s ease-out both}
+  .os-chip{
+    display:inline-flex;align-items:center;gap:7px;
+    font-size:13.5px;color:var(--ink-2);
+    border:1px solid var(--line);border-radius:8px;padding:7px 13px;background:#fff;
+    transition:border-color .15s,color .15s,transform .2s,background .2s;
+  }
+  .os-chip:hover{border-color:var(--green-accent);color:var(--green);transform:translateY(-1px)}
+  .os-chip.active{border-color:var(--green);color:var(--green);background:var(--green-light);font-weight:600}
+  .hero-ver{font-size:13px;color:var(--ink-2);margin-top:16px;animation:enter-y .7s .4s ease-out both}
+  .hero-ver a{color:var(--green);border-bottom:1px dashed var(--green-accent)}
+  .hero-visual{flex:.9;display:flex;justify-content:center;min-width:0}
+  .hero-visual svg{max-width:100%;height:auto}
+
+  /* SVG 部件动画 */
+  .hero-svg .part{opacity:0;animation:enter-y .9s cubic-bezier(.22,1,.36,1) forwards}
+  .hero-svg .part-top{animation-delay:.1s}
+  .hero-svg .part-mid{animation-delay:.25s}
+  .hero-svg .part-bot{animation-delay:.4s}
+  .hero-svg .part-line{animation-delay:.55s}
+  .hero-svg .part-label{animation-delay:.7s}
+  .hero-svg .part-tag{animation-delay:.05s}
+  /* 浮动呼吸 */
+  .hero-svg .float-y{animation:enter-y .9s cubic-bezier(.22,1,.36,1) forwards, float-slow 5s ease-in-out .9s infinite}
+  .hero-svg .float-mid{animation:enter-y .9s cubic-bezier(.22,1,.36,1) forwards, float-mid 4.2s ease-in-out .9s infinite}
+  .hero-svg .float-fast{animation:enter-y .9s cubic-bezier(.22,1,.36,1) forwards, float-fast 3.6s ease-in-out .9s infinite}
+  /* 虚线划线 */
+  .hero-svg .dash-line{
+    stroke-dasharray:400;stroke-dashoffset:400;
+    animation:dash-draw 1.4s .55s cubic-bezier(.22,1,.36,1) forwards;
+  }
+
+  /* ---------- Sections ---------- */
+  section{padding:88px 0}
+  .sec-head{text-align:center;max-width:640px;margin:0 auto 56px}
+  .sec-tag{font-size:13px;letter-spacing:3px;color:var(--green);font-weight:700}
+  .sec-head h2{font-size:32px;font-weight:800;margin:12px 0 12px;letter-spacing:1px}
+  .sec-head p{color:var(--ink-2);font-size:16px}
+
+  /* reveal 滚动入场 */
+  .reveal{opacity:0;transform:translateY(28px);transition:opacity .7s cubic-bezier(.22,1,.36,1),transform .7s cubic-bezier(.22,1,.36,1)}
+  .reveal.in{opacity:1;transform:translateY(0)}
+
+  /* steps */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+  .step{
+    background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+    padding:30px 26px;position:relative;overflow:hidden;
+    transition:transform .25s,box-shadow .25s,border-color .25s;
+  }
+  .step::before{
+    content:"";position:absolute;top:0;left:0;right:0;height:3px;
+    background:linear-gradient(90deg,var(--green),var(--green-accent));
+    transform:scaleX(0);transform-origin:left;transition:transform .4s ease;
+  }
+  .step:hover{transform:translateY(-6px);box-shadow:0 14px 40px rgba(62,125,98,.12);border-color:var(--green-accent)}
+  .step:hover::before{transform:scaleX(1)}
+  .step-num{
+    width:38px;height:38px;border-radius:10px;background:var(--green-light);
+    color:var(--green);font-weight:800;font-size:17px;
+    display:flex;align-items:center;justify-content:center;margin-bottom:18px;
+    position:relative;z-index:1;
+  }
+  /* steps 之间的连接线 */
+  .steps{position:relative}
+  .steps::before{
+    content:"";position:absolute;top:37px;left:calc(16.67% + 12px);right:calc(16.67% + 12px);
+    height:2px;
+    background-image:linear-gradient(90deg,
+      var(--line) 0%,var(--line) 45%,
+      var(--green-accent) 50%,var(--line) 55%,var(--line) 100%);
+    background-size:200% 100%;
+    z-index:0;
+  }
+  .steps.is-active::before{animation:step-connector 2.4s linear infinite}
+
+  /* FAQ 高度平滑过渡 */
+  details{
+    border:1px solid var(--line);border-radius:12px;background:#fff;
+    margin-bottom:14px;overflow:hidden;
+    transition:border-color .2s;
+    display:block;
+  }
+  details:hover{border-color:var(--green-accent)}
+  details .faq-content{
+    max-height:0;overflow:hidden;
+    transition:max-height .4s cubic-bezier(.22,1,.36,1);
+  }
+  details[open] .faq-content{max-height:300px}
+  .step h3{font-size:18px;font-weight:700;margin-bottom:8px}
+  .step p{font-size:14.5px;color:var(--ink-2)}
+
+  /* modes */
+  .modes-sec{
+    background:
+      radial-gradient(ellipse at 20% 50%,rgba(90,155,127,.08) 0%,transparent 60%),
+      radial-gradient(ellipse at 80% 50%,rgba(62,125,98,.06) 0%,transparent 60%),
+      var(--green-light);
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  }
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .mode{
+    background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+    padding:34px 30px;position:relative;overflow:hidden;
+    transition:transform .25s,box-shadow .25s;
+  }
+  .mode:hover{transform:translateY(-4px);box-shadow:0 14px 40px rgba(62,125,98,.10)}
+  .mode-badge{
+    display:inline-block;font-size:12.5px;font-weight:700;letter-spacing:1px;
+    padding:4px 12px;border-radius:999px;margin-bottom:16px;
+  }
+  .mode-jig .mode-badge{background:#EDF2F7;color:var(--base-blue)}
+  .mode-stencil .mode-badge{background:#FDF1E4;color:#B87530}
+  .mode h3{font-size:21px;font-weight:800;margin-bottom:10px}
+  .mode p{font-size:14.5px;color:var(--ink-2);margin-bottom:18px}
+  .mode ul{list-style:none}
+  .mode li{
+    font-size:14.5px;color:var(--ink);padding:7px 0 7px 26px;position:relative;
+    border-top:1px dashed var(--line);
+  }
+  .mode li::before{
+    content:"";position:absolute;left:2px;top:14px;width:12px;height:7px;
+    border-left:2.5px solid var(--green);border-bottom:2.5px solid var(--green);
+    transform:rotate(-45deg);
+  }
+
+  /* features */
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+  .feat{
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:28px 24px;background:#fff;position:relative;overflow:hidden;
+    transition:transform .25s,box-shadow .25s,border-color .25s;
+  }
+  .feat::after{
+    content:"";position:absolute;top:-30px;right:-30px;width:80px;height:80px;border-radius:50%;
+    background:var(--green-light);opacity:0;transform:scale(0);
+    transition:transform .35s ease,opacity .35s ease;
+  }
+  .feat:hover{transform:translateY(-4px);box-shadow:0 14px 40px rgba(62,125,98,.10);border-color:var(--green-accent)}
+  .feat:hover::after{opacity:1;transform:scale(1.3)}
+  .feat-icon{
+    width:44px;height:44px;border-radius:11px;background:var(--green-light);
+    display:flex;align-items:center;justify-content:center;margin-bottom:16px;position:relative;z-index:1;
+  }
+  .feat-icon svg{width:22px;height:22px;stroke:var(--green);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .feat h3{font-size:16.5px;font-weight:700;margin-bottom:6px;position:relative;z-index:1}
+  .feat p{font-size:14px;color:var(--ink-2);position:relative;z-index:1}
+
+  /* download */
+  .dl-sec{
+    background:
+      radial-gradient(ellipse at 30% 30%,rgba(255,255,255,.08) 0%,transparent 55%),
+      radial-gradient(ellipse at 70% 70%,rgba(90,155,127,.15) 0%,transparent 55%),
+      var(--green);
+    color:#fff;position:relative;overflow:hidden;
+  }
+  /* 几何装饰线条 */
+  .dl-sec::before{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:.12;
+    background-image:
+      repeating-linear-gradient(135deg,transparent,transparent 30px,rgba(255,255,255,.6) 30px,rgba(255,255,255,.6) 31px);
+  }
+  .dl-sec .sec-tag{color:#BFE0D0}
+  .dl-sec .sec-head h2{color:#fff}
+  .dl-sec .sec-head p{color:#D6EAE0}
+  .dl-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;max-width:900px;margin:0 auto;position:relative;z-index:1}
+  .dl-card{
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);
+    border-radius:var(--radius);padding:28px 24px;text-align:center;color:#fff;
+    transition:background .25s,transform .25s,border-color .25s;
+    display:flex;flex-direction:column;align-items:center;gap:6px;backdrop-filter:blur(8px);
+  }
+  .dl-card:hover{background:rgba(255,255,255,.18);transform:translateY(-5px);border-color:rgba(255,255,255,.4)}
+  .dl-card svg{width:34px;height:34px;margin-bottom:8px;fill:#fff}
+  .dl-card .os-name{font-size:18px;font-weight:700}
+  .dl-card .os-file{font-size:12.5px;color:#C9E4D7;min-height:20px}
+  .dl-card .os-btn{
+    margin-top:14px;font-size:14px;font-weight:600;color:var(--green-active);
+    background:#fff;border-radius:8px;padding:8px 22px;
+    transition:background .15s,transform .15s,box-shadow .15s;
+  }
+  .dl-card .os-btn:hover{background:var(--green-light);transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,0,0,.15)}
+  .dl-note{text-align:center;font-size:13px;color:#C9E4D7;margin-top:28px;position:relative;z-index:1}
+  .dl-note a{color:#fff;border-bottom:1px dashed rgba(255,255,255,.5)}
+
+  /* faq */
+  .faq{max-width:760px;margin:0 auto}
+  summary{
+    cursor:pointer;list-style:none;padding:18px 24px;
+    font-weight:600;font-size:15.5px;display:flex;align-items:center;
+  }
+  summary::-webkit-details-marker{display:none}
+  summary::after{
+    content:"+";margin-left:auto;font-size:20px;color:var(--green);font-weight:400;
+    transition:transform .25s cubic-bezier(.22,1,.36,1);
+  }
+  details[open] summary::after{transform:rotate(45deg)}
+  details .faq-content p{padding:0 24px 20px;font-size:14.5px;color:var(--ink-2)}
+  details .faq-content code{background:var(--green-light);padding:1px 6px;border-radius:5px;font-size:13px}
+
+  /* footer */
+  footer{border-top:1px solid var(--line);padding:44px 0 40px;background:#fff}
+  .foot{display:flex;flex-wrap:wrap;gap:24px;align-items:center}
+  .foot-brand{display:flex;align-items:center;gap:10px;font-weight:700}
+  .foot-brand svg{width:26px;height:26px}
+  .foot-links{display:flex;gap:22px;margin-left:auto;font-size:14px;color:var(--ink-2)}
+  .foot-links a:hover{color:var(--green)}
+  .foot-copy{width:100%;font-size:13px;color:var(--ink-2);margin-top:6px}
+
+  @media (max-width:900px){
+    .hero-inner{flex-direction:column;padding:64px 0 72px;gap:44px}
+    h1{font-size:34px}
+    .steps,.feats,.dl-cards{grid-template-columns:1fr}
+    .modes{grid-template-columns:1fr}
+    .nav-links .hide-m{display:none}
+    section{padding:64px 0}
+    .hero-bg::before{width:240px;height:240px;top:-80px;right:-40px}
+    .hero-bg::after{width:200px;height:200px;bottom:-60px;left:-40px}
+    /* showcase / workflow / bento 响应式 */
+    .showcase{grid-template-columns:1fr}
+    .shot-list{flex-direction:row;overflow-x:auto;padding-bottom:4px}
+    .shot-item{min-width:220px}
+    .shot-viewport{min-height:520px}
+    .demo-body{flex-direction:column;overflow:auto}
+    .demo-code{width:auto;max-height:150px}
+    .demo-controls{width:auto;flex-direction:row;flex-wrap:wrap}
+    .demo-controls .demo-field{flex:1;min-width:140px}
+    .demo-svg{width:100%;flex:none}
+    .workflow-grid{grid-template-columns:1fr}
+    .feats-bento{grid-template-columns:1fr}
+    .feat-a,.feat-b,.feat-e,.feat-f{grid-column:span 1;grid-row:auto}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{
+      animation-duration:.01ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:.01ms !important;
+    }
+  }
+
+  /* ============================================================
+     语言切换 + Star 徽章
+  ============================================================ */
+  .lang-toggle{
+    display:flex;align-items:center;gap:2px;
+    border:1px solid var(--line);background:#fff;border-radius:99px;
+    padding:5px 10px;cursor:pointer;font-size:12.5px;font-weight:600;
+    color:var(--ink-2);font-family:inherit;
+    transition:border-color .2s,color .2s;
+  }
+  .lang-toggle:hover{border-color:var(--green-accent);color:var(--green)}
+  .lang-toggle .lang-opt{transition:color .2s}
+  .lang-toggle .lang-opt.is-on{color:var(--green);font-weight:800}
+  .lang-toggle .lang-div{opacity:.4;margin:0 1px}
+  .star-pill{
+    display:inline-flex;align-items:center;gap:2px;
+    background:var(--green-light);color:var(--green);border-radius:99px;
+    padding:1px 7px;margin-left:6px;font-size:11.5px;font-weight:800;
+    letter-spacing:.2px;
+  }
+
+  /* ============================================================
+     Showcase 截图展示区
+  ============================================================ */
+  .showcase-sec{padding-top:40px}
+  .showcase{
+    display:grid;grid-template-columns:1fr 264px;gap:22px;align-items:stretch;
+  }
+  .shot-frame{
+    background:#fff;border:1px solid var(--line);border-radius:16px;
+    overflow:hidden;height:100%;display:flex;flex-direction:column;
+    box-shadow:0 18px 48px rgba(34,48,43,.10);
+  }
+  .shot-chrome{
+    display:flex;align-items:center;gap:6px;
+    padding:10px 14px;background:var(--green-soft);border-bottom:1px solid var(--line);
+    flex:none;
+  }
+  .shot-chrome .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .dot-r{background:#E07A3C}
+  .dot-y{background:#D9913D}
+  .dot-g{background:#5A9B7F}
+  .shot-title{
+    margin-left:10px;font-size:12.5px;color:var(--ink-2);font-weight:600;
+    letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .shot-viewport{
+    position:relative;flex:1;min-height:420px;background:
+      radial-gradient(ellipse at 30% 20%, #F4F9F6 0%, #EDF3EF 60%, #E7EFEA 100%);
+  }
+  .shot-img{
+    position:absolute;inset:0;width:100%;height:100%;
+    object-fit:cover;object-position:top center;
+    opacity:0;transform:scale(1.015);
+    transition:opacity .55s ease,transform .55s ease;
+    pointer-events:none;
+  }
+  .shot-img.is-active{opacity:1;transform:scale(1);pointer-events:auto}
+
+  /* ---------- 交互式 LIVE 演示面板 ---------- */
+  .shot-demo{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    opacity:0;visibility:hidden;transition:opacity .45s ease;
+    background:
+      radial-gradient(ellipse at 30% 15%, #F4F9F6 0%, #EDF3EF 55%, #E7EFEA 100%);
+    padding:18px 20px 14px;
+  }
+  .shot-demo.is-active{opacity:1;visibility:visible}
+  .demo-head{
+    display:flex;align-items:center;gap:12px;margin-bottom:12px;flex:none;
+  }
+  .demo-badge{
+    background:var(--green);color:#fff;font-size:10px;font-weight:800;
+    letter-spacing:1.2px;padding:2px 9px;border-radius:99px;flex:none;
+  }
+  .demo-shape-btns,.demo-spec-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .shape-btn{
+    font-family:inherit;font-size:12px;font-weight:600;color:var(--ink-2);
+    background:#fff;border:1px solid var(--line);border-radius:99px;
+    padding:4px 13px;cursor:pointer;transition:all .2s;
+  }
+  .shape-btn:hover{border-color:var(--green-accent);color:var(--green)}
+  .shape-btn.is-on{
+    background:var(--green);border-color:var(--green);color:#fff;
+    box-shadow:0 3px 10px rgba(62,125,98,.3);
+  }
+  .demo-body{
+    flex:1;display:flex;gap:16px;align-items:stretch;min-height:0;
+  }
+  .demo-svg{
+    flex:1;min-width:0;height:auto;align-self:center;
+    background:#fff;border:1px solid var(--line);border-radius:12px;
+    padding:10px;max-height:100%;
+  }
+  .demo-code{
+    flex:none;width:178px;overflow:hidden;
+    background:var(--ink);border-radius:12px;padding:14px 16px;
+    font-family:ui-monospace,"Cascadia Code",Consolas,monospace;
+    font-size:10.5px;line-height:1.9;color:#9DB8AC;
+    display:flex;flex-direction:column;justify-content:center;
+  }
+  .demo-code b{color:#8CD3AE;font-weight:700}
+  .demo-code .c-line{opacity:0;animation:code-in .5s ease forwards;animation-delay:calc(var(--i) * .07s)}
+  @keyframes code-in{from{opacity:0;transform:translateX(6px)}to{opacity:1;transform:translateX(0)}}
+  .demo-controls{
+    flex:none;width:186px;display:flex;flex-direction:column;gap:14px;justify-content:center;
+  }
+  .demo-field{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-2);font-weight:600}
+  .demo-field .demo-val{
+    font-size:14px;color:var(--green);font-weight:800;font-variant-numeric:tabular-nums;
+  }
+  .demo-val i{font-style:normal;font-size:10px;color:var(--ink-2);margin-left:2px;font-weight:600}
+  .demo-field input[type="range"]{
+    -webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:99px;
+    background:var(--line);outline:none;cursor:pointer;
+  }
+  .demo-field input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:15px;height:15px;border-radius:50%;
+    background:var(--green);border:2.5px solid #fff;
+    box-shadow:0 1px 5px rgba(62,125,98,.45);cursor:grab;
+  }
+  .demo-field input[type="range"]::-moz-range-thumb{
+    width:15px;height:15px;border-radius:50%;background:var(--green);
+    border:2.5px solid #fff;box-shadow:0 1px 5px rgba(62,125,98,.45);cursor:grab;
+  }
+  .demo-stats{
+    flex:none;display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;
+  }
+  .stat-chip{
+    background:rgba(255,255,255,.85);border:1px solid var(--line);border-radius:99px;
+    padding:3px 13px;font-size:11.5px;color:var(--ink-2);font-weight:600;
+  }
+  .stat-chip b{color:var(--green);font-weight:800;font-variant-numeric:tabular-nums}
+  .live-flag{
+    font-style:normal;font-size:9px;font-weight:800;color:var(--green);
+    border:1px solid var(--green-accent);border-radius:4px;padding:0 4px;
+    margin-left:6px;vertical-align:1px;letter-spacing:.5px;
+  }
+  /* demo SVG 元素 */
+  .d-outline{
+    fill:rgba(90,155,127,.06);stroke:var(--green);stroke-width:2;
+    animation:demo-draw 1.1s ease forwards;stroke-dasharray:900;stroke-dashoffset:900;
+  }
+  @keyframes demo-draw{to{stroke-dashoffset:0}}
+  /* 元器件丝印外框（IC/QFP 位置） */
+  .d-silk{
+    fill:none;stroke:var(--green);stroke-width:.7;stroke-dasharray:1.5,1.5;
+    opacity:.55;
+    animation:silk-fade .8s ease forwards;animation-delay:.9s;opacity:0;
+  }
+  @keyframes silk-fade{to{opacity:.55}}
+  /* 焊盘 = paste 开口：浅绿描边 + 半透白填充 */
+  .d-pad{
+    fill:rgba(255,255,255,.55);stroke:var(--green);stroke-width:.7;
+    opacity:0;
+    animation:pad-pop .5s ease forwards;
+  }
+  /* SMD 圆形开口（0805 / 0603） */
+  .d-pad-oval{stroke-width:.75;fill:rgba(255,255,255,.6)}
+  /* SOT-23 / QFN 方形开口 */
+  .d-pad-rect{stroke-width:.7;fill:rgba(255,255,255,.55);rx:.6}
+  /* SOIC / 连接器 长条形开口 — 更显眼，模拟引脚 */
+  .d-pad-long{stroke-width:.65;fill:rgba(255,255,255,.65);rx:.4}
+  /* 焊盘中心十字 — 对准标记 */
+  .d-pad-cross line{
+    stroke:var(--green);stroke-width:.5;opacity:.7;
+    stroke-linecap:round;
+  }
+  @keyframes pad-pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+  .d-dim{font-size:11px;fill:var(--ink-2);font-weight:700;letter-spacing:.5px}
+  .s-jig{fill:none;stroke:var(--ink-2);stroke-width:2;opacity:.45}
+  .s-win{fill:rgba(62,125,98,.10);stroke:var(--green);stroke-width:1.5;stroke-dasharray:5,4}
+  .s-pcb{fill:rgba(90,155,127,.22);stroke:var(--green-accent);stroke-width:1;stroke-dasharray:3,3}
+  .s-peri{fill:var(--green);stroke:#fff;stroke-width:1;animation:pad-pop .4s ease forwards;opacity:0}
+  .s-corner{fill:var(--green-active);stroke:#fff;stroke-width:1.4;animation:pad-pop .4s ease forwards;opacity:0;transform-box:fill-box;transform-origin:center}
+  .s-dim{font-size:10.5px;fill:var(--ink-2);font-weight:700;letter-spacing:.8px}
+  .shot-list{display:flex;flex-direction:column;gap:12px}
+  .shot-item{
+    display:flex;align-items:center;gap:14px;text-align:left;
+    background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:14px 16px;cursor:pointer;font-family:inherit;
+    transition:border-color .25s,box-shadow .25s,transform .25s;
+    flex:1;
+  }
+  .shot-item:hover{border-color:var(--green-accent);transform:translateX(3px)}
+  .shot-item.is-active{
+    border-color:var(--green);
+    box-shadow:0 6px 20px rgba(62,125,98,.14), inset 3px 0 0 var(--green);
+  }
+  .shot-item-num{
+    font-size:13px;font-weight:800;color:var(--green-accent);letter-spacing:.5px;
+    flex:none;font-variant-numeric:tabular-nums;
+  }
+  .shot-item.is-active .shot-item-num{color:var(--green)}
+  .shot-item-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .shot-item-text b{font-size:14px;color:var(--ink);font-weight:700}
+  .shot-item-text i{font-style:normal;font-size:12px;color:var(--ink-2)}
+
+  /* ============================================================
+     Workflow 交互演示
+  ============================================================ */
+  .workflow-grid{
+    display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;
+  }
+  .wf-stage{
+    background:linear-gradient(160deg,#F4F9F6 0%,#EDF3EF 100%);
+    border:1px solid var(--line);border-radius:18px;
+    padding:26px;display:flex;align-items:center;justify-content:center;
+    box-shadow:inset 0 2px 12px rgba(62,125,98,.05);
+  }
+  .wf-svg{width:100%;max-width:460px;height:auto}
+  /* 竖排步骤 */
+  .steps-v{display:flex;flex-direction:column;gap:18px}
+  .steps-v::before{display:none}
+  .steps-v .step{display:flex;gap:16px;align-items:flex-start;margin-bottom:0}
+  .steps-v .step-num{margin-bottom:0;flex:none}
+
+  /* --- 演示动画元素 --- */
+  .wf-drop{
+    fill:#fff;stroke:var(--green-accent);stroke-width:1.6;stroke-dasharray:7 6;
+    opacity:.9;
+    animation:wf-drop-pulse 10s ease-in-out infinite;
+  }
+  .wf-drop-text{
+    font-size:13px;fill:var(--ink-2);font-weight:600;letter-spacing:1px;
+    animation:wf-droptext 10s ease-in-out infinite;
+  }
+  .wf-file{
+    transform:translate(-90px,100px);
+    animation:wf-file-fly 10s cubic-bezier(.3,.7,.3,1) infinite;
+  }
+  .wf-file-body{fill:#fff;stroke:var(--green);stroke-width:2}
+  .wf-file-tab{fill:var(--green-light);stroke:var(--green);stroke-width:2}
+  .wf-file-label{font-size:15px;font-weight:800;fill:var(--green)}
+  .wf-file-sub{font-size:7.5px;font-weight:700;fill:var(--ink-2);letter-spacing:1px}
+  .wf-board{
+    fill:rgba(90,155,127,.10);stroke:var(--green);stroke-width:2;
+    stroke-dasharray:420;stroke-dashoffset:420;opacity:0;
+    animation:wf-board-draw 10s ease-in-out infinite;
+  }
+  .wf-scan{
+    stroke:var(--green-accent);stroke-width:2;opacity:0;
+    animation:wf-scan-move 10s ease-in-out infinite;
+  }
+  .wf-ring{
+    fill:none;stroke:var(--green);stroke-width:3;stroke-linecap:round;
+    stroke-dasharray:188;stroke-dashoffset:188;opacity:0;
+    transform:rotate(-90deg);transform-origin:230px 120px;
+    animation:wf-ring-spin 10s ease-in-out infinite;
+  }
+  .wf-layer{
+    stroke:#fff;stroke-width:1.5;opacity:0;
+  }
+  .wf-l1{fill:#E3A052;animation:wf-layer-pop 10s ease-in-out infinite}
+  .wf-l2{fill:#69AB8C;animation:wf-layer-pop 10s ease-in-out infinite}
+  .wf-l3{fill:#5D7FA3;animation:wf-layer-pop 10s ease-in-out infinite}
+  .wf-chip{opacity:0}
+  .wf-chip rect{fill:var(--green);stroke:none}
+  .wf-chip text{font-size:11px;font-weight:800;fill:#fff;letter-spacing:.5px}
+  .wf-c1{animation:wf-chip-pop 10s ease-in-out infinite}
+  .wf-c2{animation:wf-chip-pop 10s ease-in-out infinite}
+  .wf-c3{animation:wf-chip-pop 10s ease-in-out infinite}
+
+  @keyframes wf-file-fly{
+    0%{transform:translate(-90px,100px);opacity:0}
+    6%{opacity:1}
+    18%,26%{transform:translate(198px,80px);opacity:1}
+    32%,100%{transform:translate(198px,80px);opacity:0}
+  }
+  @keyframes wf-drop-pulse{
+    0%,16%{stroke:var(--green-accent);stroke-width:1.6;opacity:.9}
+    20%,30%{stroke:var(--green);stroke-width:3;opacity:.9}
+    38%,86%{stroke:var(--green-accent);stroke-width:1.6;opacity:0}
+    94%,100%{stroke:var(--green-accent);stroke-width:1.6;opacity:.9}
+  }
+  @keyframes wf-droptext{
+    0%,30%{opacity:.9}
+    36%,92%{opacity:0}
+    98%,100%{opacity:.9}
+  }
+  @keyframes wf-board-draw{
+    0%,30%{stroke-dashoffset:420;opacity:0}
+    34%{opacity:1}
+    46%,72%{stroke-dashoffset:0;opacity:1}
+    82%,100%{stroke-dashoffset:0;opacity:0}
+  }
+  @keyframes wf-scan-move{
+    0%,32%{transform:translateY(0);opacity:0}
+    36%{opacity:.8}
+    46%{transform:translateY(56px);opacity:.8}
+    50%,100%{transform:translateY(56px);opacity:0}
+  }
+  @keyframes wf-ring-spin{
+    0%,46%{stroke-dashoffset:188;opacity:0}
+    50%{opacity:.9}
+    62%{stroke-dashoffset:0;opacity:.9}
+    70%,100%{stroke-dashoffset:0;opacity:0}
+  }
+  @keyframes wf-layer-pop{
+    0%,60%{opacity:0;transform:translateY(14px)}
+    68%,82%{opacity:1;transform:translateY(0)}
+    92%,100%{opacity:0;transform:translateY(0)}
+  }
+  @keyframes wf-chip-pop{
+    0%,72%{opacity:0;transform:translateX(14px)}
+    78%,88%{opacity:1;transform:translateX(0)}
+    96%,100%{opacity:0;transform:translateX(0)}
+  }
+
+  /* ============================================================
+     Features Bento
+  ============================================================ */
+  .feats-bento{
+    display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(150px,auto);
+  }
+  .feat-a{grid-column:span 2;grid-row:span 2}
+  .feat-b{grid-column:span 2}
+  .feat-e,.feat-f{grid-column:span 2}
+  .feat{position:relative;overflow:hidden}
+  /* 解析动画（大卡） */
+  .feat-demo{
+    margin-top:18px;display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;
+    background:var(--green-soft);border:1px solid var(--line);border-radius:12px;
+    padding:16px 18px;
+  }
+  .parse-lines{display:flex;flex-direction:column;gap:5px;font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11px}
+  .parse-lines span{
+    color:var(--ink-2);opacity:.35;
+    animation:parse-line-glow 4.8s linear infinite;
+    animation-delay:calc(var(--i) * .6s);
+  }
+  @keyframes parse-line-glow{
+    0%,8%{opacity:1;color:var(--green);font-weight:700}
+    16%,100%{opacity:.35;color:var(--ink-2);font-weight:400}
+  }
+  .parse-board{width:130px;flex:none}
+  .parse-outline{
+    fill:rgba(90,155,127,.08);stroke:var(--green);stroke-width:2;
+    stroke-dasharray:300;stroke-dashoffset:300;
+    animation:parse-outline-draw 4.8s ease-in-out infinite;
+  }
+  @keyframes parse-outline-draw{
+    0%{stroke-dashoffset:300}
+    45%,100%{stroke-dashoffset:0}
+  }
+  .parse-pad{
+    fill:var(--green-accent);opacity:0;
+    animation:parse-pad-in 4.8s ease-in-out infinite;
+  }
+  .parse-pad:nth-of-type(2){animation-delay:.35s}
+  .parse-pad:nth-of-type(3){animation-delay:.6s}
+  @keyframes parse-pad-in{
+    0%,40%{opacity:0;transform:scale(.4)}
+    55%,100%{opacity:.85;transform:scale(1)}
+  }
+  /* 旋转立方体（中卡） */
+  .cube-wrap{
+    position:absolute;right:22px;top:50%;transform:translateY(-50%);
+    width:84px;height:84px;perspective:400px;pointer-events:none;
+  }
+  .cube{
+    width:100%;height:100%;position:relative;transform-style:preserve-3d;
+    animation:cube-spin 9s linear infinite;
+  }
+  .cube-face{
+    position:absolute;inset:0;border:2px solid var(--green);
+    background:rgba(90,155,127,.14);border-radius:6px;
+  }
+  .cube-f{transform:translateZ(42px)}
+  .cube-b{transform:rotateY(180deg) translateZ(42px)}
+  .cube-l{transform:rotateY(-90deg) translateZ(42px)}
+  .cube-r{transform:rotateY(90deg) translateZ(42px)}
+  .cube-t{transform:rotateX(90deg) translateZ(42px);background:rgba(227,160,82,.18);border-color:var(--cover-amber)}
+  .cube-d{transform:rotateX(-90deg) translateZ(42px)}
+  @keyframes cube-spin{
+    0%{transform:rotateX(-18deg) rotateY(0)}
+    100%{transform:rotateX(-18deg) rotateY(360deg)}
+  }
+  .feat-b h3,.feat-b p{max-width:calc(100% - 120px)}
+
+  /* ============================================================
+     下载区 OS 推荐
+  ============================================================ */
+  .dl-card{position:relative;transition:transform .3s,box-shadow .3s,border-color .3s}
+  .os-reco{
+    position:absolute;top:-9px;right:14px;
+    background:var(--green);color:#fff;font-size:11px;font-weight:800;
+    padding:2px 10px;border-radius:99px;letter-spacing:1px;
+    box-shadow:0 3px 10px rgba(62,125,98,.35);
+  }
+  .dl-card.is-reco{
+    border-color:var(--green);transform:translateY(-4px);
+    box-shadow:0 14px 36px rgba(62,125,98,.18);
+  }
+  .dl-card.is-reco .os-btn{box-shadow:0 4px 14px rgba(62,125,98,.35)}
+</style>
+</head>
+<body>
+<!-- 滚动进度条 -->
+<div class="progress-bar" aria-hidden="true"></div>
+<!-- 回到顶部 -->
+<button class="back-top" aria-label="回到顶部">
+  <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+</button>
+
+<!-- ============ Nav ============ -->
+<nav>
+  <div class="wrap nav-inner">
+    <a class="nav-logo" href="#top">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M14 14 L50 14 L50 26 L26 26 L26 38 L50 38 L50 50 L14 50" fill="none" stroke="#3E7D62" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="14" cy="14" r="5" fill="#3E7D62"/>
+        <circle cx="14" cy="50" r="5" fill="#E07A3C"/>
+      </svg>
+      Mason<span class="cn">泥瓦匠</span>
+    </a>
+    <div class="nav-links">
+      <a href="#showcase" class="hide-m" data-i18n="nav.showcase">界面</a>
+      <a href="#workflow" class="hide-m" data-i18n="nav.workflow">工作流程</a>
+      <a href="#modes" class="hide-m" data-i18n="nav.modes">两种模式</a>
+      <a href="#features" class="hide-m" data-i18n="nav.features">特性</a>
+      <a href="#download" class="hide-m" data-i18n="nav.download">下载</a>
+      <a class="btn btn-github" href="https://github.com/NingZiXi/mason" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+        <span class="star-pill" id="star-pill" hidden>★ <span id="star-count">–</span></span>
+      </a>
+      <button class="lang-toggle" id="lang-toggle" aria-label="Switch language / 切换语言">
+        <span class="lang-opt is-on" data-lang="zh">中</span><span class="lang-div">/</span><span class="lang-opt" data-lang="en">EN</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- ============ Hero ============ -->
+<header class="hero" id="top">
+  <div class="hero-bg" data-depth="0.06">
+    <canvas class="hero-canvas" aria-hidden="true"></canvas>
+  </div>
+  <div class="hero-grid-overlay" data-depth="0.03"></div>
+  <div class="wrap hero-inner">
+    <div class="hero-text" data-depth="-0.60">
+      <span class="eyebrow"><i></i><span data-i18n="hero.eyebrow">开源 · 免费 · 跨平台</span></span>
+      <h1><span data-i18n="hero.h1a">Gerber 到 3D 打印 —</span><br /><span class="hl" data-i18n="hero.h1b">两种模式全搞定</span></h1>
+      <p class="hero-sub" data-i18n="hero.sub">
+        从嘉立创 Gerber ZIP 出发，既可生成 <b>钢网夹具三件套</b>（底座 / 托盘 / 顶盖），
+        也可直接打印 <b>一体式 PCB 钢网</b>。自研解析器 · 参数化 CAD · 实时预览 · 零云依赖。
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" id="hero-primary" href="https://github.com/NingZiXi/mason/releases/latest/download/Mason-windows-x64-setup.exe" target="_blank" rel="noopener">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span id="hero-primary-label">免费下载</span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/NingZiXi/mason" target="_blank" rel="noopener" data-i18n="hero.source">查看源码</a>
+      </div>
+      <div class="os-row" id="os-row">
+        <a class="os-chip" data-os="windows" href="https://github.com/NingZiXi/mason/releases/latest/download/Mason-windows-x64-setup.exe" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M0 3.449 9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/></svg>
+          Windows
+        </a>
+        <a class="os-chip" data-os="mac" href="https://github.com/NingZiXi/mason/releases/latest/download/Mason-macos-aarch64.dmg" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.56-1.702"/></svg>
+          macOS
+        </a>
+        <a class="os-chip" data-os="linux" href="https://github.com/NingZiXi/mason/releases/latest/download/Mason-linux-amd64.deb" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Linux
+        </a>
+      </div>
+      <p class="hero-ver" id="hero-ver"><span data-i18n="hero.verPrefix">最新版本：</span><a href="https://github.com/NingZiXi/mason/releases/latest" target="_blank" rel="noopener" data-i18n="hero.verLink">前往 Releases 查看</a></p>
+    </div>
+
+    <!-- 两种模式核心产物（部件色与 App 内一致） -->
+    <div class="hero-visual" aria-hidden="true">
+      <svg class="hero-svg" viewBox="0 0 560 420" width="500">
+        <defs>
+          <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M20 0 H0 V20" fill="none" stroke="#D8E4DD" stroke-width="1"/>
+          </pattern>
+          <radialGradient id="softGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#3E7D62" stop-opacity=".08"/>
+            <stop offset="100%" stop-color="#3E7D62" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+        <!-- 底板柔光 -->
+        <rect x="6" y="6" width="508" height="408" rx="16" fill="url(#grid)" opacity=".5"/>
+        <circle cx="260" cy="210" r="200" fill="url(#softGlow)"/>
+
+        <!-- ========== 左侧:夹具模式三件套爆炸图 ========== -->
+        <!-- 模式标签 -->
+        <g class="part part-tag" data-depth="-0.28" font-family="inherit" font-size="10" font-weight="700" fill="#5A6B63" letter-spacing="1">
+          <rect x="18" y="18" width="110" height="20" rx="10" fill="#EDF2F7"/>
+          <text x="24" y="32" fill="#4C6F94" data-i18n="hero.svgTagJig">JIG · 钢网夹具</text>
+        </g>
+        <!-- 虚线对齐（先隐藏后划线） -->
+        <g class="part part-line" data-depth="-0.25" stroke="#5A9B7F" stroke-width="1.2" stroke-dasharray="4 5" opacity=".5">
+          <line class="dash-line" x1="100" y1="72" x2="100" y2="370"/>
+          <line class="dash-line" x1="250" y1="72" x2="250" y2="370"/>
+        </g>
+        <!-- cover 顶盖 (top) -->
+        <g class="part part-top float-y" filter="url(#glow)" data-depth="-0.48" style="transform-origin:175px 110px">
+          <polygon points="100,102 175,68 250,102 175,136" fill="#E3A052"/>
+          <polygon points="100,102 175,136 175,154 100,120" fill="#D9913D"/>
+          <polygon points="175,136 250,102 250,120 175,154" fill="#B87530"/>
+          <polygon points="138,102 175,84 212,102 175,120" fill="#FDFEFD"/>
+        </g>
+        <!-- insert 托盘 (mid) -->
+        <g class="part part-mid float-mid" data-depth="-0.30" style="transform-origin:175px 210px">
+          <polygon points="100,202 175,168 250,202 175,236" fill="#69AB8C"/>
+          <polygon points="100,202 175,236 175,254 100,220" fill="#5A9B7F"/>
+          <polygon points="175,236 250,202 250,220 175,254" fill="#487E66"/>
+          <polygon points="128,202 175,180 222,202 175,224" fill="#2D5A4B" opacity=".7"/>
+          <circle cx="112" cy="210" r="3" fill="#FDFEFD"/>
+          <circle cx="238" cy="210" r="3" fill="#FDFEFD"/>
+        </g>
+        <!-- base 底座 (bot) -->
+        <g class="part part-bot float-fast" filter="url(#glow)" data-depth="-0.18" style="transform-origin:175px 310px">
+          <polygon points="100,302 175,268 250,302 175,336" fill="#5D7FA3"/>
+          <polygon points="100,302 175,336 175,354 100,320" fill="#4C6F94"/>
+          <polygon points="175,336 250,302 250,320 175,354" fill="#3D5A79"/>
+          <g fill="#3D5A79">
+            <circle cx="114" cy="308" r="3.5"/>
+            <circle cx="236" cy="308" r="3.5"/>
+            <circle cx="140" cy="326" r="3"/>
+            <circle cx="210" cy="326" r="3"/>
+          </g>
+        </g>
+        <!-- 部件标注 -->
+        <g class="part part-label" font-family="inherit" font-size="10.5" fill="#5A6B63" font-weight="600">
+          <text x="268" y="110" data-i18n="hero.svgCover">cover 顶盖</text>
+          <text x="268" y="210" data-i18n="hero.svgInsert">insert 托盘</text>
+          <text x="268" y="316" data-i18n="hero.svgBase">base 底座</text>
+        </g>
+
+        <!-- ========== 右侧:钢网模式一体式钢网 ========== -->
+        <g class="part part-tag">
+          <rect x="300" y="18" width="110" height="20" rx="10" fill="#FDF1E4"/>
+          <text x="306" y="32" fill="#B87530" font-family="inherit" font-size="10" font-weight="700" letter-spacing="1" data-i18n="hero.svgTagStencil">STENCIL · PCB 钢网</text>
+        </g>
+        <!-- 一体式钢网等距视图 -->
+        <g class="part part-mid float-mid stencil-part" data-depth="-0.38" style="transform-origin:400px 232px">
+          <g transform="translate(30,0)">
+          <polygon points="310,220 400,172 490,220 400,268" fill="#69AB8C"/>
+          <polygon points="400,268 490,220 490,236 400,284" fill="#487E66"/>
+          <polygon points="310,220 400,268 400,284 310,236" fill="#3E7D62"/>
+          <polygon points="338,220 400,186 462,220 400,254" fill="#5A9B7F"/>
+          <!-- 焊盘开孔阵列 -->
+          <g fill="#FDFEFD" opacity=".85">
+            <circle cx="340" cy="230" r="1.6"/>
+            <circle cx="358" cy="238" r="1.4"/>
+            <circle cx="376" cy="242" r="1.8"/>
+            <circle cx="394" cy="244" r="1.2"/>
+            <circle cx="412" cy="242" r="1.8"/>
+            <circle cx="430" cy="238" r="1.4"/>
+            <circle cx="448" cy="230" r="1.6"/>
+            <circle cx="349" cy="218" r="1.2"/>
+            <circle cx="367" cy="224" r="1.5"/>
+            <circle cx="385" cy="228" r="1.3"/>
+            <circle cx="403" cy="230" r="1.7"/>
+            <circle cx="421" cy="228" r="1.3"/>
+            <circle cx="439" cy="224" r="1.5"/>
+            <circle cx="457" cy="218" r="1.2"/>
+            <circle cx="356" cy="206" r="1.5"/>
+            <circle cx="374" cy="210" r="1.3"/>
+            <circle cx="392" cy="212" r="1.8"/>
+            <circle cx="410" cy="212" r="1.8"/>
+            <circle cx="428" cy="210" r="1.3"/>
+            <circle cx="446" cy="206" r="1.5"/>
+          </g>
+          </g>
+        </g>
+        <!-- 一体式钢网标注 -->
+        <g class="part part-label" font-family="inherit" font-size="10.5" fill="#5A6B63" font-weight="600">
+          <text x="530" y="226" data-i18n="hero.svgStencilLabel">一体式 PCB 钢网</text>
+        </g>
+        <g class="part part-line" stroke="#E07A3C" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".6">
+          <path class="dash-line" d="M506 230 L530 226"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+</header>
+
+<!-- ============ Showcase 真实界面 ============ -->
+<section id="showcase" class="showcase-sec">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-tag">SCREENSHOTS</div>
+      <h2 data-i18n="showcase.h2">真实界面，开箱即用</h2>
+      <p data-i18n="showcase.sub">不是示意图 —— 这就是你每天工作的界面。拖入 Gerber，剩下的交给 Mason。</p>
+    </div>
+    <div class="showcase reveal" id="showcase">
+      <!-- 主舞台：浏览器窗口框架 -->
+      <div class="shot-stage">
+        <div class="shot-frame">
+          <div class="shot-chrome">
+            <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+            <span class="shot-title" id="shot-title">夹具模式 · 三件套 3D 预览</span>
+          </div>
+          <div class="shot-viewport">
+            <img src="assets/shot-jig.png" alt="Mason 夹具模式界面" class="shot-img is-active" data-shot="0" />
+            <img src="assets/shot-stencil.png" alt="Mason 钢网模式界面" class="shot-img" data-shot="1" loading="lazy" />
+
+            <!-- 镜头 3 · 交互式 Gerber 解析演示 -->
+            <div class="shot-demo" data-shot="2">
+              <div class="demo-head">
+                <span class="demo-badge">LIVE</span>
+                <div class="demo-shape-btns" id="shape-btns">
+                  <button class="shape-btn is-on" data-shape="rect" data-i18n="demo.rect">矩形板</button>
+                  <button class="shape-btn" data-shape="lshape" data-i18n="demo.lshape">L 形板</button>
+                  <button class="shape-btn" data-shape="rounded" data-i18n="demo.rounded">圆角板</button>
+                </div>
+              </div>
+              <div class="demo-body">
+                <svg id="gerber-svg" class="demo-svg" viewBox="0 0 340 240"></svg>
+                <div class="demo-code" id="gerber-code"></div>
+              </div>
+              <div class="demo-stats" id="gerber-stats"></div>
+            </div>
+
+            <!-- 镜头 4 · 交互式螺丝布局计算器（复刻应用内算法） -->
+            <div class="shot-demo" data-shot="3">
+              <div class="demo-head">
+                <span class="demo-badge">LIVE</span>
+                <div class="demo-spec-btns" id="spec-btns">
+                  <button class="shape-btn" data-spec="M2.5">M2.5</button>
+                  <button class="shape-btn is-on" data-spec="M3">M3</button>
+                  <button class="shape-btn" data-spec="M4">M4</button>
+                  <button class="shape-btn" data-spec="M5">M5</button>
+                </div>
+              </div>
+              <div class="demo-body">
+                <svg id="screw-svg" class="demo-svg" viewBox="0 0 300 300"></svg>
+                <div class="demo-controls">
+                  <label class="demo-field">
+                    <span data-i18n="demo.pcbX">PCB 长 X</span>
+                    <b class="demo-val" id="v-pcbx">80<i>mm</i></b>
+                    <input type="range" id="in-pcbx" min="30" max="180" step="5" value="80" />
+                  </label>
+                  <label class="demo-field">
+                    <span data-i18n="demo.pcbY">PCB 宽 Y</span>
+                    <b class="demo-val" id="v-pcby">60<i>mm</i></b>
+                    <input type="range" id="in-pcby" min="30" max="180" step="5" value="60" />
+                  </label>
+                  <label class="demo-field">
+                    <span data-i18n="demo.spacing">周圈螺丝间距</span>
+                    <b class="demo-val" id="v-spacing">40<i>mm</i></b>
+                    <input type="range" id="in-spacing" min="0" max="60" step="5" value="40" />
+                  </label>
+                </div>
+              </div>
+              <div class="demo-stats" id="screw-stats"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- 侧栏镜头列表 -->
+      <div class="shot-list" role="tablist">
+        <button class="shot-item is-active" data-shot="0" role="tab">
+          <span class="shot-item-num">01</span>
+          <span class="shot-item-text">
+            <b data-i18n="showcase.s1t">夹具模式 · 3D 预览</b>
+            <i data-i18n="showcase.s1d">托盘 / 底座 / 顶盖实时渲染</i>
+          </span>
+        </button>
+        <button class="shot-item" data-shot="1" role="tab">
+          <span class="shot-item-num">02</span>
+          <span class="shot-item-text">
+            <b data-i18n="showcase.s2t">钢网模式 · 焊盘开孔</b>
+            <i data-i18n="showcase.s2d">450+ 焊盘一体式钢网</i>
+          </span>
+        </button>
+        <button class="shot-item" data-shot="2" role="tab">
+          <span class="shot-item-num">03</span>
+          <span class="shot-item-text">
+            <b><span data-i18n="showcase.s3t">Gerber 解析演示</span><em class="live-flag">PLAY</em></b>
+            <i data-i18n="showcase.s3d">点选板形 · 实时解析板框与焊盘</i>
+          </span>
+        </button>
+        <button class="shot-item" data-shot="3" role="tab">
+          <span class="shot-item-num">04</span>
+          <span class="shot-item-text">
+            <b><span data-i18n="showcase.s4t">螺丝布局计算器</span><em class="live-flag">PLAY</em></b>
+            <i data-i18n="showcase.s4d">拖动滑块 · 与应用同算法实时联动</i>
+          </span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Workflow ============ -->
+<section id="workflow">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-tag">WORKFLOW</div>
+      <h2 data-i18n="workflow.h2">拖入 → 预览 → 导出</h2>
+      <p data-i18n="workflow.sub">核心设计目标是「拖入 Gerber → 导出 STL」的极简工作流，默认参数即可产出可用结果。</p>
+    </div>
+    <div class="workflow-grid">
+      <!-- 交互演示舞台 -->
+      <div class="wf-stage reveal" aria-hidden="true">
+        <svg class="wf-svg" viewBox="0 0 460 300">
+          <!-- 虚线投放区 -->
+          <rect class="wf-drop" x="150" y="60" width="160" height="120" rx="14" />
+          <text class="wf-drop-text" x="230" y="125" text-anchor="middle" data-i18n="workflow.drop">拖入此处</text>
+          <!-- Gerber ZIP 文件 -->
+          <g class="wf-file">
+            <rect x="0" y="0" width="64" height="80" rx="8" class="wf-file-body" />
+            <path d="M0 8 a8 8 0 0 1 8-8 h48 a8 8 0 0 1 8 8 v10 H0 Z" class="wf-file-tab" />
+            <text x="32" y="52" text-anchor="middle" class="wf-file-label">.ZIP</text>
+            <text x="32" y="66" text-anchor="middle" class="wf-file-sub">GERBER</text>
+          </g>
+          <!-- 板框描绘 -->
+          <path class="wf-board" d="M170 84 H264 L290 110 V156 H170 Z" />
+          <!-- 扫描线 -->
+          <line class="wf-scan" x1="160" y1="90" x2="300" y2="90" />
+          <!-- 三层爆炸 -->
+          <g class="wf-layers">
+            <polygon class="wf-layer wf-l1" points="170,130 230,100 290,130 230,160" />
+            <polygon class="wf-layer wf-l2" points="170,150 230,120 290,150 230,180" />
+            <polygon class="wf-layer wf-l3" points="170,170 230,140 290,170 230,200" />
+          </g>
+          <!-- STL 导出 chip -->
+          <g class="wf-chips">
+            <g class="wf-chip wf-c1"><rect x="316" y="86" width="58" height="24" rx="12"/><text x="345" y="102" text-anchor="middle">.STL</text></g>
+            <g class="wf-chip wf-c2"><rect x="326" y="122" width="58" height="24" rx="12"/><text x="355" y="138" text-anchor="middle">.STL</text></g>
+            <g class="wf-chip wf-c3"><rect x="316" y="158" width="58" height="24" rx="12"/><text x="345" y="174" text-anchor="middle">.STEP</text></g>
+          </g>
+          <!-- 进度环 -->
+          <circle class="wf-ring" cx="230" cy="120" r="30" />
+        </svg>
+      </div>
+      <!-- 步骤说明（保留原内容，改竖排） -->
+      <div class="steps steps-v">
+        <div class="step reveal">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h3 data-i18n="workflow.s1t">拖入 Gerber ZIP</h3>
+            <p data-i18n="workflow.s1d">自动识别板框层与锡膏层，异形板框完整还原，焊盘覆盖圆形 / 矩形 / 长圆形 / 多边形等光圈类型。</p>
+          </div>
+        </div>
+        <div class="step reveal">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h3 data-i18n="workflow.s2t">实时 3D 预览</h3>
+            <p data-i18n="workflow.s2d">参数化 CAD 引擎秒级生成，千级焊盘钢网约 3 秒完成渲染，切换部件即时响应。</p>
+          </div>
+        </div>
+        <div class="step reveal">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <h3 data-i18n="workflow.s3t">导出 STL / STEP</h3>
+            <p data-i18n="workflow.s3d">一键导出直接切片打印，或发给钢网厂切割。自动创建时间戳目录，项目参数可保存复用。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Modes ============ -->
+<section id="modes" class="modes-sec">
+  <!-- PCB 走线装饰 -->
+  <svg class="pcb-trace" viewBox="0 0 1200 400">
+    <path class="trace-path" d="M80 60 L300 60 L300 140 L200 140 L200 220 L500 220 L500 320 L800 320"/>
+    <path class="trace-path" d="M1120 340 L900 340 L900 260 L1000 260 L1000 180 L720 180 L720 80 L480 80" style="animation-delay:1.1s;opacity:.7"/>
+    <circle class="pcb-node node-1" cx="300" cy="60" r="4"/>
+    <circle class="pcb-node node-2" cx="300" cy="140" r="4"/>
+    <circle class="pcb-node node-3" cx="200" cy="220" r="4"/>
+    <circle class="pcb-node node-4" cx="500" cy="220" r="4"/>
+    <circle class="pcb-node node-1" cx="500" cy="320" r="4"/>
+    <circle class="pcb-node node-2" cx="720" cy="180" r="4"/>
+    <circle class="pcb-node node-3" cx="1000" cy="260" r="4"/>
+    <circle class="pcb-node node-4" cx="900" cy="340" r="4"/>
+  </svg>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-tag">TWO MODES</div>
+      <h2 data-i18n="modes.h2">两种模式，覆盖原型到量产</h2>
+      <p data-i18n="modes.sub">从快速原型验证到小批量生产，选择最适合你场景的工作方式。</p>
+    </div>
+    <div class="modes">
+      <div class="mode mode-jig reveal">
+        <span class="mode-badge">JIG MODE</span>
+        <h3 data-i18n="modes.jigT">钢网夹具模式</h3>
+        <p data-i18n="modes.jigD">生成底座 / 托盘 / 顶盖三件套，夹紧预制金属钢网进行印刷。适合异形 PCB 和需要均匀压紧的场景。</p>
+        <ul>
+          <li data-i18n="modes.jigL1">三件套参数化生成，免螺丝一体定位柱</li>
+          <li data-i18n="modes.jigL2">螺丝布局自动补位，M2 / M2.5 / M3 规格联动</li>
+          <li data-i18n="modes.jigL3">夹具尺寸按钢网自动计算，同尺寸 PCB 复用</li>
+        </ul>
+      </div>
+      <div class="mode mode-stencil reveal">
+        <span class="mode-badge">STENCIL MODE</span>
+        <h3 data-i18n="modes.stencilT">PCB 钢网模式</h3>
+        <p data-i18n="modes.stencilD">根据锡膏层直接生成自带 PCB 卡槽的一体式钢网，独立使用无需夹具，适合快速原型。</p>
+        <ul>
+          <li data-i18n="modes.stencilL1">焊盘开孔与板框坐标精确对齐</li>
+          <li data-i18n="modes.stencilL2">焊盘方形化、测试点过滤，匹配钢网厂工艺</li>
+          <li data-i18n="modes.stencilL3">密脚错排、大孔开网格等后处理选项</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Features ============ -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-tag">FEATURES</div>
+      <h2 data-i18n="features.h2">为锡膏印刷而生的细节</h2>
+      <p data-i18n="features.sub">自研 RS-274X 解析器 + build123d 参数化 CAD 内核，把每个环节做到开箱即用。</p>
+    </div>
+    <div class="feats feats-bento">
+      <!-- 大卡：Gerber 解析器（含解析动画） -->
+      <div class="feat feat-a reveal">
+        <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5"/></svg></div>
+        <h3 data-i18n="features.f1t">自研 Gerber 解析器</h3>
+        <p data-i18n="features.f1d">支持 %LM 镜像 / %LR 旋转 / %LS 缩放图层变换，G02/G03 弧线，区域填充与宏光圈。</p>
+        <div class="feat-demo" aria-hidden="true">
+          <div class="parse-lines">
+            <span style="--i:0">%FSLAX46Y46*%</span>
+            <span style="--i:1">%MOIN*%</span>
+            <span style="--i:2">%ADD10C,0.0100*%</span>
+            <span style="--i:3">%LPD*%</span>
+            <span style="--i:4">G01 X1200 Y800 D02*</span>
+            <span style="--i:5">G03 X2400 Y1600 I600 J0 D01*</span>
+            <span style="--i:6">G36*</span>
+            <span style="--i:7">%LMN*%</span>
+          </div>
+          <svg class="parse-board" viewBox="0 0 120 70">
+            <path class="parse-outline" d="M10 12 H80 L110 35 V58 H10 Z" />
+            <circle cx="30" cy="35" r="5" class="parse-pad" />
+            <rect x="52" y="28" width="14" height="14" rx="2" class="parse-pad" />
+            <rect x="82" y="30" width="12" height="9" rx="1.5" class="parse-pad" />
+          </svg>
+        </div>
+      </div>
+      <!-- 中卡：实时 3D 预览（旋转立方体） -->
+      <div class="feat feat-b reveal">
+        <div class="feat-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg></div>
+        <h3 data-i18n="features.f3t">实时 3D 预览</h3>
+        <p data-i18n="features.f3d">three.js 按需渲染 + 参数哈希缓存，多部件后台预热，2400+ 焊盘约 3 秒完成。</p>
+        <div class="cube-wrap" aria-hidden="true">
+          <div class="cube">
+            <div class="cube-face cube-f"></div>
+            <div class="cube-face cube-b"></div>
+            <div class="cube-face cube-l"></div>
+            <div class="cube-face cube-r"></div>
+            <div class="cube-face cube-t"></div>
+            <div class="cube-face cube-d"></div>
+          </div>
+        </div>
+      </div>
+      <!-- 小卡：CAD 内核 -->
+      <div class="feat feat-c reveal">
+        <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
+        <h3 data-i18n="features.f2t">参数化 CAD 内核</h3>
+        <p data-i18n="features.f2d">基于 build123d + Shapely，异形板框、沉孔、定位柱、梯形取放缺口全部参数可控。</p>
+      </div>
+      <!-- 小卡：内置引擎 -->
+      <div class="feat feat-d reveal">
+        <div class="feat-icon"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        <h3 data-i18n="features.f4t">内置引擎零配置</h3>
+        <p data-i18n="features.f4d">发布包内嵌完整 Python 运行时，最终用户无需安装任何环境，双击即用。</p>
+      </div>
+      <!-- 宽卡：零云依赖 -->
+      <div class="feat feat-e reveal">
+        <div class="feat-icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <h3 data-i18n="features.f5t">零云依赖</h3>
+        <p data-i18n="features.f5d">Gerber 解析与 CAD 生成全部在本地完成，设计文件不出你的电脑，离线可用。</p>
+      </div>
+      <!-- 宽卡：双语开源 -->
+      <div class="feat feat-f reveal">
+        <div class="feat-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+        <h3 data-i18n="features.f6t">中英双语 · 开源</h3>
+        <p data-i18n="features.f6d">MIT 协议完全开源，Tauri 2 + Vue 3 + Rust 技术栈，欢迎 Issue 与 PR。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Download ============ -->
+<section id="download" class="dl-sec">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-tag">DOWNLOAD</div>
+      <h2 data-i18n="download.h2">下载 Mason</h2>
+      <p id="dl-ver-text" data-i18n="download.sub">三个平台均提供预编译安装包，开箱即用。</p>
+    </div>
+    <div class="dl-cards">
+      <div class="dl-card reveal" data-os="windows">
+        <span class="os-reco" data-i18n="download.reco" hidden>推荐</span>
+        <svg viewBox="0 0 24 24"><path d="M0 3.449 9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/></svg>
+        <div class="os-name">Windows</div>
+        <div class="os-file" data-i18n="download.winFile">.exe 安装器 · Win 10/11</div>
+        <a class="os-btn" data-os-link="windows" href="https://github.com/NingZiXi/mason/releases/latest/download/Mason-windows-x64-setup.exe" target="_blank" rel="noopener" data-i18n="download.btn">下载</a>
+      </div>
+      <div class="dl-card reveal" data-os="mac">
+        <span class="os-reco" data-i18n="download.reco" hidden>推荐</span>
+        <svg viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.56-1.702"/></svg>
+        <div class="os-name">macOS</div>
+        <div class="os-file" data-i18n="download.macFile">.dmg · Apple Silicon</div>
+        <a class="os-btn" data-os-link="mac" href="https://github.com/NingZiXi/mason/releases/latest/download/Mason-macos-aarch64.dmg" target="_blank" rel="noopener" data-i18n="download.btn">下载</a>
+      </div>
+      <div class="dl-card reveal" data-os="linux">
+        <span class="os-reco" data-i18n="download.reco" hidden>推荐</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        <div class="os-name">Linux</div>
+        <div class="os-file" data-i18n="download.linuxFile">.deb / .rpm · Debian/RHEL 系</div>
+        <a class="os-btn" data-os-link="linux" href="https://github.com/NingZiXi/mason/releases/latest/download/Mason-linux-amd64.deb" target="_blank" rel="noopener" data-i18n="download.btn">下载</a>
+      </div>
+    </div>
+    <p class="dl-note" data-i18n="download.note">全部版本与更新日志请访问 <a href="https://github.com/NingZiXi/mason/releases" target="_blank" rel="noopener">GitHub Releases</a> · 遇到问题？<a href="https://github.com/NingZiXi/mason/issues" target="_blank" rel="noopener">提交 Issue</a></p>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section id="faq">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-tag">FAQ</div>
+      <h2 data-i18n="faq.h2">常见问题</h2>
+    </div>
+    <div class="faq">
+      <details class="reveal">
+        <summary data-i18n="faq.q1">需要什么运行环境？</summary>
+      <div class="faq-content">
+        <p data-i18n="faq.a1">发布版自带内置 Python 引擎，无需安装任何环境，下载安装即可使用。仅开发者从源码运行时才需要 Node.js 20+ / Rust 1.77+ / Python 3.11+。</p>      </div>
+    
+      </details>
+      <details class="reveal">
+        <summary data-i18n="faq.q2">支持哪些 Gerber 文件？</summary>
+      <div class="faq-content">
+        <p data-i18n="faq.a2">支持嘉立创 / JLCPCB 导出的 Gerber ZIP。板框识别依赖 <code>.GKO</code> / <code>Edge.Cuts</code> / <code>.GM1</code> 文件；钢网模式还需要 <code>.GTP</code> / <code>.GBP</code> 锡膏层。文件命名特殊时可在导入界面手动选择。</p>      </div>
+    
+      </details>
+      <details class="reveal">
+        <summary data-i18n="faq.q3">钢网焊盘和 PCB 焊盘对不上怎么办？</summary>
+      <div class="faq-content">
+        <p data-i18n="faq.a3">Mason 默认对长圆形焊盘做方形化处理（匹配钢网厂工艺），并按 PCB 板框居中对齐。若仍有偏差，请检查 Gerber 坐标系是否与板框层一致。</p>      </div>
+    
+      </details>
+      <details class="reveal">
+        <summary data-i18n="faq.q4">导出的文件在哪里？</summary>
+      <div class="faq-content">
+        <p data-i18n="faq.a4">导出时会在所选目录创建 <code>mason_export_&lt;时间戳&gt;/</code> 子文件夹，所有 STL / STEP 文件放入其中，避免与现有文件混淆。</p>      </div>
+    
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Footer ============ -->
+<footer>
+  <div class="wrap foot">
+    <div class="foot-brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M14 14 L50 14 L50 26 L26 26 L26 38 L50 38 L50 50 L14 50" fill="none" stroke="#3E7D62" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="14" cy="14" r="5" fill="#3E7D62"/>
+        <circle cx="14" cy="50" r="5" fill="#E07A3C"/>
+      </svg>
+      Mason · 泥瓦匠
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/NingZiXi/mason" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/NingZiXi/mason/releases" target="_blank" rel="noopener" data-i18n="footer.changelog">更新日志</a>
+      <a href="https://github.com/NingZiXi/mason/issues" target="_blank" rel="noopener" data-i18n="footer.issues">反馈问题</a>
+      <a href="https://github.com/NingZiXi" target="_blank" rel="noopener" data-i18n="footer.author">作者主页</a>
+    </div>
+    <p class="foot-copy">© <span id="year">2026</span> Mason · MIT License · <span data-i18n="footer.tagline">从 Gerber 到 3D 打印钢网</span></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var RELEASES = "https://github.com/NingZiXi/mason/releases/latest";
+  var API = "https://api.github.com/repos/NingZiXi/mason/releases/latest";
+  var REPO_API = "https://api.github.com/repos/NingZiXi/mason";
+  /* Release 资产名固定不含版本号,所以这些直链永久有效,
+     不依赖 GitHub API(api.github.com 限流或不可达时仍可直接下载) */
+  var DL_BASE = "https://github.com/NingZiXi/mason/releases/latest/download/";
+  var DL = {
+    windows: DL_BASE + "Mason-windows-x64-setup.exe",
+    mac: DL_BASE + "Mason-macos-aarch64.dmg",
+    linux: DL_BASE + "Mason-linux-amd64.deb"
+  };
+
+  /* ==========================================================
+     中英文切换（i18n）
+  ========================================================== */
+  var I18N = {
+    zh: {
+      "meta.title": "Mason 泥瓦匠 — 从 Gerber 到 3D 打印钢网",
+      "meta.desc": "Mason 是一款开源桌面工具：拖入嘉立创 Gerber ZIP，一键生成可 3D 打印的 PCB 锡膏印刷钢网与夹具。Windows / macOS / Linux 全平台，内置引擎零配置。",
+      "nav.showcase": "界面",
+      "nav.workflow": "工作流程",
+      "nav.modes": "两种模式",
+      "nav.features": "特性",
+      "nav.download": "下载",
+      "hero.eyebrow": "开源 · 免费 · 跨平台",
+      "hero.h1a": "Gerber 到 3D 打印 —",
+      "hero.h1b": "两种模式全搞定",
+      "hero.sub": "从嘉立创 Gerber ZIP 出发，既可生成 <b>钢网夹具三件套</b>（底座 / 托盘 / 顶盖），也可直接打印 <b>一体式 PCB 钢网</b>。自研解析器 · 参数化 CAD · 实时预览 · 零云依赖。",
+      "hero.source": "查看源码",
+      "hero.cta": "免费下载 · ",
+      "hero.verPrefix": "最新版本：",
+      "hero.verLink": "前往 Releases 查看",
+      "hero.verCurrent": "当前版本 ",
+      "hero.verSuffix": " · 三个平台均提供预编译安装包，开箱即用。",
+      "hero.svgTagJig": "JIG · 钢网夹具",
+      "hero.svgTagStencil": "STENCIL · PCB 钢网",
+      "hero.svgCover": "cover 顶盖",
+      "hero.svgInsert": "insert 托盘",
+      "hero.svgBase": "base 底座",
+      "hero.svgStencilLabel": "一体式 PCB 钢网",
+      "showcase.h2": "真实界面，开箱即用",
+      "showcase.sub": "不是示意图 —— 这就是你每天工作的界面。拖入 Gerber，剩下的交给 Mason。",
+      "showcase.s1t": "夹具模式 · 3D 预览",
+      "showcase.s1d": "托盘 / 底座 / 顶盖实时渲染",
+      "showcase.s2t": "钢网模式 · 焊盘开孔",
+      "showcase.s2d": "450+ 焊盘一体式钢网",
+      "showcase.s3t": "Gerber 解析演示",
+      "showcase.s3d": "点选板形 · 实时解析板框与焊盘",
+      "showcase.s4t": "螺丝布局计算器",
+      "showcase.s4d": "拖动滑块 · 与应用同算法实时联动",
+      "showcase.cap1": "夹具模式 · 三件套 3D 预览",
+      "showcase.cap2": "钢网模式 · 450+ 焊盘开孔",
+      "showcase.cap3": "Gerber 解析 · 在线演示",
+      "showcase.cap4": "螺丝布局 · 在线计算器",
+      "demo.rect": "矩形板",
+      "demo.lshape": "L 形板",
+      "demo.rounded": "圆角板",
+      "demo.pcbX": "PCB 长 X",
+      "demo.pcbY": "PCB 宽 Y",
+      "demo.spacing": "周圈螺丝间距",
+      "demo.off": "关闭",
+      "demo.stDims": "板子尺寸",
+      "demo.stVerts": "顶点",
+      "demo.stPads": "焊盘",
+      "demo.stScrews": "螺丝总数",
+      "demo.stWindow": "窗口",
+      "demo.stJig": "夹具边长",
+      "demo.stHole": "周圈孔径",
+      "workflow.h2": "拖入 → 预览 → 导出",
+      "workflow.sub": "核心设计目标是「拖入 Gerber → 导出 STL」的极简工作流，默认参数即可产出可用结果。",
+      "workflow.drop": "拖入此处",
+      "workflow.s1t": "拖入 Gerber ZIP",
+      "workflow.s1d": "自动识别板框层与锡膏层，异形板框完整还原，焊盘覆盖圆形 / 矩形 / 长圆形 / 多边形等光圈类型。",
+      "workflow.s2t": "实时 3D 预览",
+      "workflow.s2d": "参数化 CAD 引擎秒级生成，千级焊盘钢网约 3 秒完成渲染，切换部件即时响应。",
+      "workflow.s3t": "导出 STL / STEP",
+      "workflow.s3d": "一键导出直接切片打印，或发给钢网厂切割。自动创建时间戳目录，项目参数可保存复用。",
+      "modes.h2": "两种模式，覆盖原型到量产",
+      "modes.sub": "从快速原型验证到小批量生产，选择最适合你场景的工作方式。",
+      "modes.jigT": "钢网夹具模式",
+      "modes.jigD": "生成底座 / 托盘 / 顶盖三件套，夹紧预制金属钢网进行印刷。适合异形 PCB 和需要均匀压紧的场景。",
+      "modes.jigL1": "三件套参数化生成，免螺丝一体定位柱",
+      "modes.jigL2": "螺丝布局自动补位，M2 / M2.5 / M3 规格联动",
+      "modes.jigL3": "夹具尺寸按钢网自动计算，同尺寸 PCB 复用",
+      "modes.stencilT": "PCB 钢网模式",
+      "modes.stencilD": "根据锡膏层直接生成自带 PCB 卡槽的一体式钢网，独立使用无需夹具，适合快速原型。",
+      "modes.stencilL1": "焊盘开孔与板框坐标精确对齐",
+      "modes.stencilL2": "焊盘方形化、测试点过滤，匹配钢网厂工艺",
+      "modes.stencilL3": "密脚错排、大孔开网格等后处理选项",
+      "features.h2": "为锡膏印刷而生的细节",
+      "features.sub": "自研 RS-274X 解析器 + build123d 参数化 CAD 内核，把每个环节做到开箱即用。",
+      "features.f1t": "自研 Gerber 解析器",
+      "features.f1d": "支持 %LM 镜像 / %LR 旋转 / %LS 缩放图层变换，G02/G03 弧线，区域填充与宏光圈。",
+      "features.f2t": "参数化 CAD 内核",
+      "features.f2d": "基于 build123d + Shapely，异形板框、沉孔、定位柱、梯形取放缺口全部参数可控。",
+      "features.f3t": "实时 3D 预览",
+      "features.f3d": "three.js 按需渲染 + 参数哈希缓存，多部件后台预热，2400+ 焊盘约 3 秒完成。",
+      "features.f4t": "内置引擎零配置",
+      "features.f4d": "发布包内嵌完整 Python 运行时，最终用户无需安装任何环境，双击即用。",
+      "features.f5t": "零云依赖",
+      "features.f5d": "Gerber 解析与 CAD 生成全部在本地完成，设计文件不出你的电脑，离线可用。",
+      "features.f6t": "中英双语 · 开源",
+      "features.f6d": "MIT 协议完全开源，Tauri 2 + Vue 3 + Rust 技术栈，欢迎 Issue 与 PR。",
+      "download.h2": "下载 Mason",
+      "download.sub": "三个平台均提供预编译安装包，开箱即用。",
+      "download.reco": "推荐",
+      "download.winFile": ".exe 安装器 · Win 10/11",
+      "download.macFile": ".dmg · Apple Silicon",
+      "download.linuxFile": ".deb / .rpm · Debian/RHEL 系",
+      "download.btn": "下载",
+      "download.note": "全部版本与更新日志请访问 <a href=\"https://github.com/NingZiXi/mason/releases\" target=\"_blank\" rel=\"noopener\">GitHub Releases</a> · 遇到问题？<a href=\"https://github.com/NingZiXi/mason/issues\" target=\"_blank\" rel=\"noopener\">提交 Issue</a>",
+      "faq.h2": "常见问题",
+      "faq.q1": "需要什么运行环境？",
+      "faq.a1": "发布版自带内置 Python 引擎，无需安装任何环境，下载安装即可使用。仅开发者从源码运行时才需要 Node.js 20+ / Rust 1.77+ / Python 3.11+。",
+      "faq.q2": "支持哪些 Gerber 文件？",
+      "faq.a2": "支持嘉立创 / JLCPCB 导出的 Gerber ZIP。板框识别依赖 <code>.GKO</code> / <code>Edge.Cuts</code> / <code>.GM1</code> 文件；钢网模式还需要 <code>.GTP</code> / <code>.GBP</code> 锡膏层。文件命名特殊时可在导入界面手动选择。",
+      "faq.q3": "钢网焊盘和 PCB 焊盘对不上怎么办？",
+      "faq.a3": "Mason 默认对长圆形焊盘做方形化处理（匹配钢网厂工艺），并按 PCB 板框居中对齐。若仍有偏差，请检查 Gerber 坐标系是否与板框层一致。",
+      "faq.q4": "导出的文件在哪里？",
+      "faq.a4": "导出时会在所选目录创建 <code>mason_export_&lt;时间戳&gt;/</code> 子文件夹，所有 STL / STEP 文件放入其中，避免与现有文件混淆。",
+      "footer.changelog": "更新日志",
+      "footer.issues": "反馈问题",
+      "footer.author": "作者主页",
+      "footer.tagline": "从 Gerber 到 3D 打印钢网"
+    },
+    en: {
+      "meta.title": "Mason — Gerber to 3D-Printed Stencils",
+      "meta.desc": "Mason is an open-source desktop tool: drop in a JLCPCB Gerber ZIP and generate 3D-printable PCB solder-paste stencils and jigs in one click. Windows / macOS / Linux, zero setup.",
+      "nav.showcase": "Screens",
+      "nav.workflow": "Workflow",
+      "nav.modes": "Two Modes",
+      "nav.features": "Features",
+      "nav.download": "Download",
+      "hero.eyebrow": "Open Source · Free · Cross-platform",
+      "hero.h1a": "Gerber to 3D Print —",
+      "hero.h1b": "Two Modes, One Tool",
+      "hero.sub": "Start from a JLCPCB Gerber ZIP and generate either a <b>3-piece stencil jig</b> (base / insert / cover) or a <b>one-piece PCB stencil</b>. Custom parser · Parametric CAD · Real-time preview · Zero cloud.",
+      "hero.source": "View Source",
+      "hero.cta": "Free Download · ",
+      "hero.verPrefix": "Latest: ",
+      "hero.verLink": "See Releases",
+      "hero.verCurrent": "Version ",
+      "hero.verSuffix": " · Prebuilt installers for all three platforms, ready out of the box.",
+      "hero.svgTagJig": "JIG · Stencil Jig",
+      "hero.svgTagStencil": "STENCIL · PCB Stencil",
+      "hero.svgCover": "cover",
+      "hero.svgInsert": "insert",
+      "hero.svgBase": "base",
+      "hero.svgStencilLabel": "One-piece PCB stencil",
+      "showcase.h2": "The Real Interface, Ready to Use",
+      "showcase.sub": "Not mockups — this is the interface you work in every day. Drop in a Gerber, Mason does the rest.",
+      "showcase.s1t": "Jig Mode · 3D Preview",
+      "showcase.s1d": "Insert / base / cover live render",
+      "showcase.s2t": "Stencil Mode · Pad Apertures",
+      "showcase.s2d": "450+ pads on a one-piece stencil",
+      "showcase.s3t": "Gerber Parser Demo",
+      "showcase.s3d": "Pick a shape · outline & pads parsed live",
+      "showcase.s4t": "Screw Layout Calculator",
+      "showcase.s4d": "Drag sliders · same algorithm as the app",
+      "showcase.cap1": "Jig Mode · 3-piece 3D Preview",
+      "showcase.cap2": "Stencil Mode · 450+ Apertures",
+      "showcase.cap3": "Gerber Parser · Live Demo",
+      "showcase.cap4": "Screw Layout · Live Calculator",
+      "demo.rect": "Rectangle",
+      "demo.lshape": "L-shape",
+      "demo.rounded": "Rounded",
+      "demo.pcbX": "PCB Length X",
+      "demo.pcbY": "PCB Width Y",
+      "demo.spacing": "Perimeter Spacing",
+      "demo.off": "Off",
+      "demo.stDims": "Board",
+      "demo.stVerts": "Vertices",
+      "demo.stPads": "Pads",
+      "demo.stScrews": "Total Screws",
+      "demo.stWindow": "Window",
+      "demo.stJig": "Jig Size",
+      "demo.stHole": "Hole Dia.",
+      "workflow.h2": "Drop → Preview → Export",
+      "workflow.sub": "The core design goal is a minimal workflow: drop in a Gerber, export an STL. Sensible defaults produce usable results.",
+      "workflow.drop": "DROP HERE",
+      "workflow.s1t": "Drop in a Gerber ZIP",
+      "workflow.s1d": "Board outline and paste layers are auto-detected; irregular outlines are fully preserved. Pads cover circle / rect / obround / polygon apertures.",
+      "workflow.s2t": "Real-time 3D Preview",
+      "workflow.s2d": "The parametric CAD engine regenerates in seconds — a 2000+ pad stencil renders in about 3 seconds, with instant part switching.",
+      "workflow.s3t": "Export STL / STEP",
+      "workflow.s3d": "One click to export, ready for slicing or a stencil fab. A timestamped folder is created automatically; project configs can be saved and reused.",
+      "modes.h2": "Two Modes, Prototype to Production",
+      "modes.sub": "From rapid prototyping to small-batch production — pick the workflow that fits your scenario.",
+      "modes.jigT": "Stencil Jig Mode",
+      "modes.jigD": "Generates a base / insert / cover set that clamps a pre-made metal stencil for printing. Ideal for irregular PCBs and even-pressure scenarios.",
+      "modes.jigL1": "Parametric 3-piece set with screwless alignment posts",
+      "modes.jigL2": "Auto screw layout with M2 / M2.5 / M3 size linking",
+      "modes.jigL3": "Jig size auto-computed from stencil; reusable for same-size PCBs",
+      "modes.stencilT": "PCB Stencil Mode",
+      "modes.stencilD": "Generates a one-piece stencil with a built-in PCB pocket directly from the paste layer — no jig needed, perfect for quick prototypes.",
+      "modes.stencilL1": "Apertures precisely aligned to board coordinates",
+      "modes.stencilL2": "Pad squaring & test-point filtering, matching fab processes",
+      "modes.stencilL3": "Post-processing: stagger offset, grid bars for large pads",
+      "features.h2": "Details Built for Solder Paste",
+      "features.sub": "A custom RS-274X parser plus a build123d parametric CAD core makes every step work out of the box.",
+      "features.f1t": "Custom Gerber Parser",
+      "features.f1d": "Supports %LM mirror / %LR rotation / %LS scale transforms, G02/G03 arcs, region fills and aperture macros.",
+      "features.f2t": "Parametric CAD Core",
+      "features.f2d": "Built on build123d + Shapely: irregular outlines, countersinks, alignment posts and trapezoid pry notches are all parametric.",
+      "features.f3t": "Real-time 3D Preview",
+      "features.f3d": "three.js on-demand rendering with param-hash caching and background pre-warming — 2400+ pads in ~3 seconds.",
+      "features.f4t": "Bundled Engine, Zero Setup",
+      "features.f4d": "The release bundles a complete Python runtime — end users install nothing, just double-click and go.",
+      "features.f5t": "Zero Cloud Dependency",
+      "features.f5d": "Gerber parsing and CAD generation run entirely locally. Your design files never leave your machine; works offline.",
+      "features.f6t": "Bilingual · Open Source",
+      "features.f6d": "Fully open source under MIT. Built with Tauri 2 + Vue 3 + Rust. Issues and PRs welcome.",
+      "download.h2": "Download Mason",
+      "download.sub": "Prebuilt installers for all three platforms, ready out of the box.",
+      "download.reco": "For You",
+      "download.winFile": ".exe installer · Win 10/11",
+      "download.macFile": ".dmg · Apple Silicon",
+      "download.linuxFile": ".deb / .rpm · Debian/RHEL",
+      "download.btn": "Download",
+      "download.note": "All versions and changelogs on <a href=\"https://github.com/NingZiXi/mason/releases\" target=\"_blank\" rel=\"noopener\">GitHub Releases</a> · Found a problem? <a href=\"https://github.com/NingZiXi/mason/issues\" target=\"_blank\" rel=\"noopener\">Open an issue</a>",
+      "faq.h2": "FAQ",
+      "faq.q1": "What runtime do I need?",
+      "faq.a1": "The release ships with a bundled Python engine — nothing to install, just download and run. Only developers building from source need Node.js 20+ / Rust 1.77+ / Python 3.11+.",
+      "faq.q2": "Which Gerber files are supported?",
+      "faq.a2": "Gerber ZIPs exported from JLCPCB / 嘉立创. Outline detection relies on <code>.GKO</code> / <code>Edge.Cuts</code> / <code>.GM1</code>; stencil mode also needs the <code>.GTP</code> / <code>.GBP</code> paste layers. Unusual file names can be picked manually in the import panel.",
+      "faq.q3": "Stencil pads don't line up with PCB pads?",
+      "faq.a3": "Mason squares obround pads by default (matching stencil-fab processes) and centers everything on the board outline. If offsets remain, check that your Gerber coordinate system matches the outline layer.",
+      "faq.q4": "Where are the exported files?",
+      "faq.a4": "Exports create a <code>mason_export_&lt;timestamp&gt;/</code> subfolder in the directory you choose, keeping all STL / STEP files together without mixing into existing files.",
+      "footer.changelog": "Changelog",
+      "footer.issues": "Report Issue",
+      "footer.author": "Author",
+      "footer.tagline": "From Gerber to 3D-Printed Stencils"
+    }
+  };
+
+  var lang = (function () {
+    try {
+      var saved = localStorage.getItem("mason_lang");
+      if (saved === "zh" || saved === "en") return saved;
+    } catch (e) {}
+    return /^zh/i.test(navigator.language || "") ? "zh" : "en";
+  })();
+
+  function t(key) {
+    var dict = I18N[lang] || I18N.zh;
+    return dict[key] != null ? dict[key] : (I18N.zh[key] || key);
+  }
+
+  var latestRelease = null; // release API 数据缓存（语言切换时重渲染）
+
+  function renderHeroLabel() {
+    var el = document.getElementById("hero-primary-label");
+    if (el) el.textContent = t("hero.cta") + osName[os];
+  }
+
+  function renderReleaseInfo() {
+    if (!latestRelease) return;
+    var ver = latestRelease.tag_name || "";
+    if (!ver) return;
+    document.getElementById("hero-ver").innerHTML =
+      t("hero.verPrefix") + '<a href="' + RELEASES + '" target="_blank" rel="noopener">' + ver + "</a>";
+    document.getElementById("dl-ver-text").textContent =
+      t("hero.verCurrent") + ver + t("hero.verSuffix");
+  }
+
+  var SHOT_CAPTIONS = ["showcase.cap1", "showcase.cap2", "showcase.cap3", "showcase.cap4"];
+  function renderShotTitle(idx) {
+    var el = document.getElementById("shot-title");
+    if (el) el.textContent = t(SHOT_CAPTIONS[idx] || SHOT_CAPTIONS[0]);
+  }
+
+  function applyLang(l) {
+    lang = l;
+    try { localStorage.setItem("mason_lang", l); } catch (e) {}
+    document.documentElement.setAttribute("lang", l === "zh" ? "zh-CN" : "en");
+    document.title = t("meta.title");
+    var metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute("content", t("meta.desc"));
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+      var key = el.getAttribute("data-i18n");
+      if (I18N[l][key] != null) el.innerHTML = I18N[l][key];
+    });
+    document.querySelectorAll(".lang-toggle .lang-opt").forEach(function (el) {
+      el.classList.toggle("is-on", el.getAttribute("data-lang") === l);
+    });
+    renderHeroLabel();
+    renderReleaseInfo();
+    renderShotTitle(currentShot);
+    /* demo 面板动态文案重渲染（函数声明已 hoist，DOM 引用此时已就绪） */
+    if (typeof renderGerber === "function") renderGerber(currentShape);
+    if (typeof renderScrews === "function") renderScrews();
+  }
+
+  /* 当前年份 */
+  document.getElementById("year").textContent = new Date().getFullYear();
+
+  /* 操作系统检测 */
+  function detectOS() {
+    var ua = navigator.userAgent;
+    if (/Windows/i.test(ua)) return "windows";
+    if (/Mac OS X|Macintosh/i.test(ua)) return "mac";
+    if (/Linux/i.test(ua)) return "linux";
+    return "windows";
+  }
+  var os = detectOS();
+
+  /* 高亮推荐平台 */
+  var chips = document.querySelectorAll(".os-chip");
+  chips.forEach(function (c) {
+    if (c.dataset.os === os) c.classList.add("active");
+  });
+  var osName = { windows: "Windows", mac: "macOS", linux: "Linux" };
+
+  /* Hero 主按钮跟随访问者系统(静态直链已就位,无需等待 API) */
+  var heroBtn = document.getElementById("hero-primary");
+  if (heroBtn && DL[os]) heroBtn.href = DL[os];
+
+  /* 下载卡片推荐高亮 */
+  var recoCard = document.querySelector('.dl-card[data-os="' + os + '"]');
+  if (recoCard) {
+    recoCard.classList.add("is-reco");
+    var badge = recoCard.querySelector(".os-reco");
+    if (badge) badge.hidden = false;
+  }
+
+  /* ---------- 滚动入场动画 ---------- */
+  var reveals = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          var el = entry.target;
+          var idx = Array.prototype.indexOf.call(el.parentElement.children, el);
+          var delay = Math.min(idx, 6) * 80;
+          setTimeout(function () {
+            el.classList.add("in");
+          }, delay);
+          io.unobserve(el);
+        }
+      });
+    }, { threshold: 0.15, rootMargin: "0px 0px -40px 0px" });
+    reveals.forEach(function (r) { io.observe(r); });
+  } else {
+    reveals.forEach(function (r) { r.classList.add("in"); });
+  }
+
+  /* 拉取最新 Release:仅用于补充版本号与文件大小,
+     下载直链已由静态 href 提供,API 失败不影响下载 */
+  function fmtSize(bytes) {
+    return (bytes / 1024 / 1024).toFixed(1) + " MB";
+  }
+  function matchAsset(assets, re) {
+    for (var i = 0; i < assets.length; i++) {
+      if (re.test(assets[i].name)) return assets[i];
+    }
+    return null;
+  }
+  /* cache: "no-store" —— 发版后避免浏览器沿用旧的 Release 数据,始终显示最新版本号 */
+  fetch(API, { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) {
+      if (!data || !data.assets) return;
+      var ver = data.tag_name || "";
+      var map = {
+        windows: matchAsset(data.assets, /^Mason-windows-x64-setup\.exe$/i),
+        mac: matchAsset(data.assets, /^Mason-macos-aarch64\.dmg$/i),
+        linux: matchAsset(data.assets, /^Mason-linux-amd64\.deb$/i)
+      };
+      Object.keys(map).forEach(function (key) {
+        var a = map[key];
+        if (!a) return;
+        var fileEl = document.querySelector('.dl-card[data-os="' + key + '"] .os-file');
+        if (fileEl) fileEl.textContent = a.name + " · " + fmtSize(a.size);
+      });
+      if (ver) {
+        latestRelease = data;
+        renderReleaseInfo();
+      }
+    })
+    .catch(function () { /* 离线或限流时:保留静态直链与默认文案 */ });
+
+  /* ---------- GitHub Star 徽章 ---------- */
+  fetch(REPO_API)
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) {
+      if (!data || typeof data.stargazers_count !== "number") return;
+      var n = data.stargazers_count;
+      var text = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
+      var pill = document.getElementById("star-pill");
+      document.getElementById("star-count").textContent = text;
+      if (pill) pill.hidden = false;
+    })
+    .catch(function () { /* 失败保持隐藏 */ });
+
+  /* ---------- Hero SVG 鼠标视差 ---------- */
+  var heroVisual = document.querySelector(".hero-visual");
+  var heroEl = document.querySelector(".hero");
+  if (heroVisual && heroEl && !window.matchMedia("(prefers-reduced-motion:reduce)").matches) {
+    heroEl.addEventListener("mousemove", function (e) {
+      var rect = heroEl.getBoundingClientRect();
+      var mx = (e.clientX - rect.left) / rect.width - 0.5;
+      var my = (e.clientY - rect.top) / rect.height - 0.5;
+      heroVisual.style.transform = "perspective(1100px) rotateX(" + (my * -4).toFixed(2) + "deg) rotateY(" + (mx * 6).toFixed(2) + "deg) translateZ(10px)";
+    });
+    heroEl.addEventListener("mouseleave", function () {
+      heroVisual.style.transform = "perspective(1100px) rotateX(0) rotateY(0) translateZ(0)";
+    });
+  }
+
+  /* ---------- Hero grid scroll 视差 ---------- */
+  var gridOverlay = document.querySelector(".hero-grid-overlay");
+  if (gridOverlay && !window.matchMedia("(prefers-reduced-motion:reduce)").matches) {
+    var raf = null;
+    window.addEventListener("scroll", function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        var y = window.scrollY;
+        gridOverlay.style.transform = "translateY(" + (y * 0.08) + "px)";
+        raf = null;
+      });
+    }, { passive: true });
+  }
+
+  /* ---------- feat 卡片 3D tilt ---------- */
+  var feats = document.querySelectorAll(".feat");
+  feats.forEach(function (card) {
+    if (window.matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+    card.addEventListener("mousemove", function (e) {
+      var rect = card.getBoundingClientRect();
+      var x = (e.clientX - rect.left) / rect.width;
+      var y = (e.clientY - rect.top) / rect.height;
+      var rx = (y - 0.5) * -8;
+      var ry = (x - 0.5) * 8;
+      card.style.transform = "perspective(800px) rotateX(" + rx + "deg) rotateY(" + ry + "deg) translateY(-4px)";
+    });
+    card.addEventListener("mouseleave", function () {
+      card.style.transform = "";
+    });
+  });
+
+  /* ---------- Canvas 粒子背景 (炫酷版) ---------- */
+  (function initParticles(){
+    if (window.matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+    var canvas = document.querySelector(".hero-canvas");
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    var W, H, DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var particles = [];
+    var mouse = { x: -9999, y: -9999, active: false };
+    var lastTime = performance.now();
+    /* 三色青瓷绿系 */
+    var palette = [
+      { fill: "rgba(50,104,79,0.95)", glow: "rgba(50,104,79,0.35)", baseR: 3.2, weight: 0.06 },
+      { fill: "rgba(62,125,98,0.85)", glow: "rgba(62,125,98,0.20)", baseR: 2.0, weight: 0.26 },
+      { fill: "rgba(90,155,127,0.70)", glow: "rgba(90,155,127,0.08)", baseR: 1.1, weight: 0.68 }
+    ];
+
+    function pickType(){
+      var r = Math.random(), cum = 0;
+      for (var i = 0; i < palette.length; i++) { cum += palette[i].weight; if (r <= cum) return i; }
+      return palette.length - 1;
+    }
+
+    function resize(){
+      var rect = canvas.parentElement.getBoundingClientRect();
+      W = rect.width; H = rect.height;
+      canvas.width = W * DPR; canvas.height = H * DPR;
+      canvas.style.width = W + "px"; canvas.style.height = H + "px";
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      build();
+    }
+    function build(){
+      var count = Math.round(Math.min(W, H) / 18);
+      particles.length = 0;
+      for (var i = 0; i < count; i++) {
+        var t = pickType(), col = palette[t];
+        particles.push({
+          x: Math.random() * W, y: Math.random() * H,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: (Math.random() - 0.5) * 0.6,
+          type: t, baseR: col.baseR, phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+    function step(now){
+      var dt = Math.min((now - lastTime) / 16.667, 3); lastTime = now;
+      /* 半透明清屏 = 拖影 */
+      ctx.fillStyle = "rgba(253,254,253,0.14)";
+      ctx.fillRect(0, 0, W, H);
+
+      /* 更新粒子 */
+      for (var i = 0; i < particles.length; i++) {
+        var p = particles[i];
+        /* 脉动半径 */
+        var r = p.baseR * (1 + Math.sin(now * 0.002 + p.phase) * 0.18);
+        /* 鼠标漩涡 */
+        if (mouse.active) {
+          var dx = p.x - mouse.x, dy = p.y - mouse.y;
+          var d2 = dx*dx + dy*dy, dist = Math.sqrt(d2);
+          if (dist < 240 && dist > 1) {
+            var inv = 1 / dist;
+            var nx = dx * inv, ny = dy * inv;
+            /* 排斥 (< 80) + 吸引 (80-220) + 切线 */
+            var radial = dist < 80 ? -1 : (dist < 220 ? 0.6 : 0);
+            var tang = 0.35 * (1 - Math.min(dist, 200) / 200);
+            p.vx += (nx * radial + -ny * tang) * 0.12 * dt;
+            p.vy += (ny * radial +  nx * tang) * 0.12 * dt;
+          }
+        }
+        /* 阻尼 + 微漂移 */
+        p.vx *= 0.97; p.vy *= 0.97;
+        if (Math.abs(p.vx) < 0.3) p.vx += (Math.random() - 0.5) * 0.08;
+        if (Math.abs(p.vy) < 0.3) p.vy += (Math.random() - 0.5) * 0.08;
+        /* 速度上限 */
+        var sp = Math.sqrt(p.vx*p.vx + p.vy*p.vy);
+        if (sp > 2.4) { p.vx = p.vx / sp * 2.4; p.vy = p.vy / sp * 2.4; }
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        /* 边界环绕 */
+        if (p.x < -10) p.x = W + 10; if (p.x > W + 10) p.x = -10;
+        if (p.y < -10) p.y = H + 10; if (p.y > H + 10) p.y = -10;
+        /* 绘制 */
+        var col = palette[p.type];
+        if (p.type === 0) {
+          /* 大粒子发光 */
+          var grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 4);
+          grad.addColorStop(0, col.glow);
+          grad.addColorStop(0.4, "rgba(62,125,98,0.08)");
+          grad.addColorStop(1, "rgba(62,125,98,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.arc(p.x, p.y, r * 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = col.fill;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      /* 连线 (更密) */
+      for (var i = 0; i < particles.length; i++) {
+        for (var j = i + 1; j < particles.length; j++) {
+          var a = particles[i], b = particles[j];
+          var dx = a.x - b.x, dy = a.y - b.y;
+          var d2 = dx*dx + dy*dy;
+          if (d2 < 32400 /* 180^2 */) {
+            var d = Math.sqrt(d2);
+            /* 大粒子参与时更亮 */
+            var boost = (a.type === 0 || b.type === 0) ? 1.5 : 1;
+            var alpha = (1 - d / 180) * 0.22 * boost;
+            ctx.strokeStyle = "rgba(62,125,98," + Math.min(alpha, 0.4) + ")";
+            ctx.lineWidth = (a.type === 0 || b.type === 0) ? 1.0 : 0.7;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+      }
+      raf = requestAnimationFrame(step);
+    }
+    var raf;
+    resize();
+    raf = requestAnimationFrame(step);
+    window.addEventListener("resize", resize);
+    var heroEl = document.querySelector(".hero");
+    if (heroEl) {
+      heroEl.addEventListener("mousemove", function(e){
+        var rect = heroEl.getBoundingClientRect();
+        mouse.x = e.clientX - rect.left;
+        mouse.y = e.clientY - rect.top;
+        mouse.active = true;
+      });
+      heroEl.addEventListener("mouseleave", function(){
+        mouse.active = false;
+        mouse.x = -9999; mouse.y = -9999;
+      });
+    }
+  })();
+
+  /* ==========================================================
+     滚动主控：进度条 + Hero 视差/退出 + Nav 高亮 + 回到顶部
+  ========================================================== */
+  var progressBar = document.querySelector(".progress-bar");
+  var heroEl = document.querySelector("header.hero");
+  var heroVisual = document.querySelector(".hero-visual");
+  var backTop = document.querySelector(".back-top");
+  var navEl = document.querySelector("nav");
+  var navLinks = document.querySelectorAll(".nav-links a[href^='#']");
+  var sections = [];
+
+  // 收集可跳转 section
+  navLinks.forEach(function(a){
+    var id = a.getAttribute("href").slice(1);
+    var el = document.getElementById(id);
+    if (el) sections.push({ el: el, link: a, id: id });
+  });
+
+  /* Hero 全层视差：收集所有带 data-depth 的元素 */
+  var parallaxLayers = [];
+  var allDepthEls = document.querySelectorAll("[data-depth]");
+  allDepthEls.forEach(function(el){
+    var depth = parseFloat(el.getAttribute("data-depth")) || 0;
+    if (!isNaN(depth)) {
+      parallaxLayers.push({ el: el, depth: depth, isSvg: el instanceof SVGElement });
+    }
+  });
+
+  var prefersReduceMotion = window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+  function onScroll(){
+    var y = window.scrollY;
+    var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    var pct = maxScroll > 0 ? (y / maxScroll * 100) : 0;
+
+    // 1) 进度条
+    if (progressBar) progressBar.style.width = pct + "%";
+
+    // 2) Nav 阴影
+    if (navEl) {
+      if (y > 12) navEl.classList.add("is-scrolled");
+      else navEl.classList.remove("is-scrolled");
+    }
+
+    // 3) 回到顶部显隐
+    if (backTop) {
+      if (y > 400) backTop.classList.add("is-visible");
+      else backTop.classList.remove("is-visible");
+    }
+
+    // 4) Hero 退出 + 全层视差
+    if (heroEl && !prefersReduceMotion) {
+      var heroH = heroEl.offsetHeight;
+      var heroProgress = Math.min(y / heroH, 1);
+      if (heroProgress > 0.08) heroEl.classList.add("is-scroll-out");
+      else heroEl.classList.remove("is-scroll-out");
+
+      parallaxLayers.forEach(function(item){
+        var offY = heroProgress * 450 * item.depth;
+        if (item.isSvg) {
+          item.el.style.setProperty("--parallax-y", offY.toFixed(2) + "px");
+        } else {
+          item.el.style.transform = "translateY(" + offY.toFixed(1) + "px)";
+        }
+      });
+    }
+
+    // 5) Section 高亮
+    if (sections.length) {
+      var offset = 120;
+      var current = sections[0].id;
+      for (var i = sections.length - 1; i >= 0; i--) {
+        if (sections[i].el.offsetTop - offset <= y) { current = sections[i].id; break; }
+      }
+      sections.forEach(function(s){
+        if (s.id === current) s.link.classList.add("is-active");
+        else s.link.classList.remove("is-active");
+      });
+    }
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  /* ---------- 平滑滚动 (offset sticky nav) ---------- */
+  function smoothScrollTo(target, offsetPx){
+    var start = window.scrollY;
+    var el = typeof target === "string" ? document.querySelector(target) : target;
+    if (!el) { window.scrollTo({ top: offsetPx, behavior: prefersReduceMotion ? "auto" : "smooth" }); return; }
+    var end = el.getBoundingClientRect().top + start - offsetPx;
+    var duration = 520;
+    var startTime = null;
+    function step(now){
+      if (startTime === null) startTime = now;
+      var elapsed = now - startTime;
+      var p = Math.min(elapsed / duration, 1);
+      var ease = 1 - Math.pow(1 - p, 3); // easeOutCubic
+      window.scrollTo(0, start + (end - start) * ease);
+      if (p < 1) requestAnimationFrame(step);
+    }
+    if (prefersReduceMotion) { window.scrollTo(0, end); return; }
+    requestAnimationFrame(step);
+  }
+
+  // Nav 锚点
+  navLinks.forEach(function(a){
+    a.addEventListener("click", function(e){
+      var href = a.getAttribute("href");
+      if (href && href.startsWith("#") && href.length > 1) {
+        e.preventDefault();
+        smoothScrollTo(href, 68);
+      }
+    });
+  });
+
+  // 回到顶部
+  if (backTop) {
+    backTop.addEventListener("click", function(){
+      smoothScrollTo(0, 0);
+    });
+  }
+
+  // 顶部 logo 也走平滑
+  var navLogo = document.querySelector(".nav-logo");
+  if (navLogo) {
+    navLogo.addEventListener("click", function(e){
+      var href = navLogo.getAttribute("href");
+      if (href === "#top") {
+        e.preventDefault();
+        smoothScrollTo(0, 0);
+      }
+    });
+  }
+
+  /* ---------- Steps 连接线激活 ---------- */
+  var stepsWrap = document.querySelector(".steps");
+  if (stepsWrap && "IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting) {
+          stepsWrap.classList.add("is-active");
+          io.unobserve(stepsWrap);
+        }
+      });
+    }, { threshold: 0.4 });
+    io.observe(stepsWrap);
+  }
+
+  /* ---------- 版本号打字机 ---------- */
+  function typeText(id, text, speed) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = "";
+    var i = 0;
+    var t = setInterval(function () {
+      if (i >= text.length) { clearInterval(t); return; }
+      el.textContent += text.charAt(i++);
+    }, speed || 50);
+  }
+
+  /* ==========================================================
+     Showcase 镜头轮播（截图 + LIVE demo 混排）
+  ========================================================== */
+  var currentShot = 0;
+  var shotImgs = document.querySelectorAll(".shot-img");
+  var shotDemos = document.querySelectorAll(".shot-demo");
+  var shotItems = document.querySelectorAll(".shot-item");
+  var shotTimer = null;
+  var SHOT_COUNT = shotItems.length || 4;
+
+  function goShot(idx) {
+    currentShot = idx;
+    shotImgs.forEach(function (img) {
+      img.classList.toggle("is-active", Number(img.getAttribute("data-shot")) === idx);
+    });
+    shotDemos.forEach(function (d) {
+      d.classList.toggle("is-active", Number(d.getAttribute("data-shot")) === idx);
+    });
+    shotItems.forEach(function (item) {
+      item.classList.toggle("is-active", Number(item.getAttribute("data-shot")) === idx);
+    });
+    renderShotTitle(idx);
+  }
+  function nextShot() { goShot((currentShot + 1) % SHOT_COUNT); }
+  function startShotTimer() {
+    if (prefersReduceMotion || !SHOT_COUNT) return;
+    stopShotTimer();
+    shotTimer = setInterval(nextShot, 4500);
+  }
+  function stopShotTimer() {
+    if (shotTimer) { clearInterval(shotTimer); shotTimer = null; }
+  }
+  /* 用户与任意 demo 控件交互时，永久暂停自动轮播；
+     mouseleave 触发后延迟 8 秒再恢复，避免切走正在操作的状态 */
+  var demoResumeTimer = null;
+  function pauseShotTimerForInteraction() {
+    stopShotTimer();
+    if (demoResumeTimer) { clearTimeout(demoResumeTimer); demoResumeTimer = null; }
+  }
+  function scheduleResumeShotTimer() {
+    if (demoResumeTimer) clearTimeout(demoResumeTimer);
+    demoResumeTimer = setTimeout(function () {
+      demoResumeTimer = null;
+      startShotTimer();
+    }, 8000);
+  }
+  shotItems.forEach(function (item) {
+    item.addEventListener("click", function () {
+      pauseShotTimerForInteraction();
+      goShot(Number(item.getAttribute("data-shot")));
+    });
+  });
+  var showcaseEl = document.getElementById("showcase");
+  if (showcaseEl) {
+    /* 监听 showcase 内部任意交互：暂停轮播，离开 showcase 8 秒后再恢复 */
+    showcaseEl.addEventListener("pointerdown", pauseShotTimerForInteraction, true);
+    showcaseEl.addEventListener("input", pauseShotTimerForInteraction, true);
+    showcaseEl.addEventListener("wheel", pauseShotTimerForInteraction, true);
+    showcaseEl.addEventListener("keydown", pauseShotTimerForInteraction, true);
+    showcaseEl.addEventListener("mouseleave", scheduleResumeShotTimer);
+  }
+  /* 任何 shot-demo 内部事件冒泡到 showcase 即暂停；
+     离开 showcase 后 8 秒再恢复 */
+  startShotTimer();
+
+  /* ==========================================================
+     LIVE Demo 1 · Gerber 解析演示（镜头 3）
+     三种板形 × 实时 SVG 板框描绘 + Gerber 代码联动
+  ========================================================== */
+  var SHAPES = {
+    rect: {
+      path: "M40 40 H300 V200 H40 Z",
+      gerber: [
+        "G04 Rectangular PCB*",
+        "G01 X400000 Y400000 D02*",
+        "G01 X3000000 Y400000 D01*",
+        "G01 X3000000 Y2000000 D01*",
+        "G01 X400000 Y2000000 D01*",
+        "G01 X400000 Y400000 D01*",
+        "M02*"
+      ],
+      dims: "80.0 × 40.0", verts: 4, pads: 56
+    },
+    lshape: {
+      path: "M40 40 H170 V120 H300 V200 H40 Z",
+      gerber: [
+        "G04 L-shape PCB*",
+        "G01 X400000 Y400000 D02*",
+        "G01 X1700000 Y400000 D01*",
+        "G01 X1700000 Y1200000 D01*",
+        "G01 X3000000 Y1200000 D01*",
+        "G01 X3000000 Y2000000 D01*",
+        "G01 X400000 Y2000000 D01*",
+        "G01 X400000 Y400000 D01*",
+        "M02*"
+      ],
+      dims: "80.0 × 40.0", verts: 6, pads: 44
+    },
+    rounded: {
+      path: "M62 40 H278 Q300 40 300 62 V178 Q300 200 278 200 H62 Q40 200 40 178 V62 Q40 40 62 40 Z",
+      gerber: [
+        "G04 Rounded PCB*",
+        "G01 X620000 Y400000 D02*",
+        "G01 X2780000 Y400000 D01*",
+        "G02 X3000000 Y620000 I0 J220000 D01*",
+        "G01 X3000000 Y1780000 D01*",
+        "G02 X2780000 Y2000000 I-220000 J0 D01*",
+        "G01 X620000 Y2000000 D01*",
+        "G02 X400000 Y1780000 I0 J-220000 D01*",
+        "G01 X400000 Y620000 D01*",
+        "G02 X620000 Y400000 I220000 J0 D01*",
+        "M02*"
+      ],
+      dims: "78.4 × 38.4", verts: 8, pads: 52
+    }
+  };
+  // 焊盘阵列：按真实 PCB SMD 风格生成 —— 网格对齐 + 圆形/方形/长方形混合
+  // - 圆形焊盘：0805/0603 SMD pad（占 ~70%）
+  // - 方形焊盘：SOT-23 之类小封装（占 ~20%）
+  // - 长方形焊盘：连接器/SOIC（占 ~10%）
+  // - 全部走 4px 网格，与 Gerber 真实 0.1mm 分辨率对应
+  // - 用 Sutherland-Hodgman 点在多边形内判定，避免飘出板框
+  var POLY = {
+    rect: [[40,40],[300,40],[300,200],[40,200]],
+    /* 与 SHAPES.lshape.path="M40 40 H170 V120 H300 V200 H40 Z" 一致：
+       顺时针 — 左上 (40,40) → 沿顶部到 (170,40) → 沿内沿下到 (170,120) →
+       沿内沿右到 (300,120) → 沿右边下到 (300,200) → 沿底部回 (40,200) → 闭合
+       缺角位于 左上：(40,170) × (40,120) */
+    lshape: [[40,40],[170,40],[170,120],[300,120],[300,200],[40,200]],
+    rounded: null /* 圆角板由 inRounded 单独判定 */
+  };
+
+  /* 与 SHAPES.lshape.path 一致的辅助函数：缺角位于右上 (170,40)~(300,120) */
+  function inLShape(x, y) {
+    /* 在下半部分（y ∈ [120, 200]）— 整条都是板的 */
+    if (y >= 120 && y <= 200 && x >= 40 && x <= 300) return true;
+    /* 在左上角块（x ∈ [40, 170]）的上半部分 — 也是板的 */
+    if (x >= 40 && x <= 170 && y >= 40 && y <= 120) return true;
+    /* 其余都是缺角 */
+    return false;
+  }
+  function pointInPolygon(px, py, verts) {
+    var inside = false;
+    for (var i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+      var xi = verts[i][0], yi = verts[i][1];
+      var xj = verts[j][0], yj = verts[j][1];
+      var intersect = ((yi > py) !== (yj > py)) &&
+        (px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+  function inRounded(x, y) {
+    var r = 22;
+    var x0 = 40 + r, y0 = 40 + r;
+    var x1 = 300 - r, y1 = 200 - r;
+    if ((x - x0) * (x - x0) + (y - y0) * (y - y0) <= r * r) return true;
+    if ((x - x1) * (x - x1) + (y - y0) * (y - y0) <= r * r) return true;
+    if ((x - x0) * (x - x0) + (y - y1) * (y - y1) <= r * r) return true;
+    if ((x - x1) * (x - x1) + (y - y1) * (y - y1) <= r * r) return true;
+    if (x >= x0 && x <= x1 && y >= 40 && y <= 200) return true;
+    if (x >= 40 && x <= 300 && y >= y0 && y <= y1) return true;
+    return false;
+  }
+  /* 各 pad 类型在网格坐标系 (340×260 画布) 中预估的 bounding 半径 */
+  function padHalfWidth(p) {
+    /* 半宽 = pad 本体半径 + 描边 margin；用于边框 / 重叠检查 */
+    if (p.kind === "c")  return 2.4 + p.w * 0.18 + 0.6;       /* 圆形 */
+    if (p.kind === "r")  return Math.max(1.8 + p.w * 0.18, 1.3 + p.w * 0.14) + 0.6; /* 方形取长边半长 */
+    return (7.5 + p.w * 0.7) / 2 + 0.6;                       /* 长条取宽方向半长 */
+  }
+  /* 给定中心点 (cx,cy)，检查是否：①bbox 4 角 + 中心都在板内 ②与已放置 pad 中心距离 ≥ sum(halfs)+GAP */
+  function canPlace(cx, cy, hw, pts, verts) {
+    var GAP = 2;            /* 与邻居 pad 中心距 ≥ sum(hw) + GAP */
+    /* ① 外接矩形安全框（覆盖所有形状的外接矩形 40,40–300,200）*/
+    if (cx - hw < 40 || cx + hw > 300) return false;
+    if (cy - hw < 40 || cy + hw > 200) return false;
+    /* ② 板内判定：用对应形状的 helper 测中心 + 4 个 bbox 角 */
+    var test;
+    if (verts) {
+      test = function (x, y) { return pointInPolygon(x, y, verts); };
+    } else {
+      test = function (x, y) { return inRounded(x, y); };
+    }
+    if (!test(cx, cy)) return false;
+    if (!test(cx - hw, cy) || !test(cx + hw, cy)) return false;
+    if (!test(cx, cy - hw) || !test(cx, cy + hw)) return false;
+    /* ③ 邻居距离 */
+    for (var i = 0; i < pts.length; i++) {
+      var q = pts[i];
+      var dx = cx - q.x, dy = cy - q.y;
+      var d2 = dx * dx + dy * dy;
+      var minD = hw + q.hw + GAP;
+      if (d2 < minD * minD) return false;
+    }
+    return true;
+  }
+  function padPoints(shape, n) {
+    var pts = [];
+    var verts = POLY[shape];
+    var seed = 42;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    var tries = 0;
+    var maxTries = n * 200;
+    while (pts.length < n && tries < maxTries) {
+      tries++;
+      /* 网格对齐：4px 步进（= Gerber 0.1mm 真实采样）*/
+      var gx = Math.floor((40 + 8 + rnd() * 244) / 4) * 4;
+      var gy = Math.floor((40 + 8 + rnd() * 144) / 4) * 4;
+      /* 先随机定类型 + 大小，决定 half-width */
+      var w = 2 + Math.floor(rnd() * 9);
+      var roll = rnd();
+      var kind = roll < 0.7 ? "c" : (roll < 0.9 ? "r" : "long");
+      var p = { x: gx, y: gy, kind: kind, w: w };
+      p.hw = padHalfWidth(p);
+      if (!canPlace(gx, gy, p.hw, pts, verts)) continue;
+      pts.push(p);
+    }
+    return pts;
+  }
+  var gerberSvg = document.getElementById("gerber-svg");
+  var gerberCode = document.getElementById("gerber-code");
+  var gerberStats = document.getElementById("gerber-stats");
+  var currentShape = "rect";
+
+  function renderGerber(shapeKey) {
+    currentShape = shapeKey;
+    var s = SHAPES[shapeKey];
+    if (!s || !gerberSvg) return;
+    var pads = padPoints(shapeKey, s.pads);
+    /* 真实 PCB 钢网开孔：paste 开口 = 描边 + 半透白填充；长方形焊盘用于 SOIC 引脚；
+       每个焊盘居中带细十字（对准标记）。三种混合：
+       - oval (70%): 0805 / 0603 类 SMD 圆形开口
+       - rect (20%): SOT-23 / QFN 方形开口
+       - long (10%): SOIC / 连接器 长条形开口  */
+    var padEls = "";
+    for (var i = 0; i < pads.length; i++) {
+      var p = pads[i];
+      var cx = p.x, cy = p.y;
+      var cls = "d-pad d-pad-oval";
+      var shape = "";
+      if (p.kind === "c") {
+        var r = 2.4 + p.w * 0.18;
+        shape = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r.toFixed(1) + '" class="' + cls + '"/>';
+      } else if (p.kind === "r") {
+        cls = "d-pad d-pad-rect";
+        var w = 3.6 + p.w * 0.35, h = 2.6 + p.w * 0.28;
+        shape = '<rect x="' + (cx - w/2).toFixed(1) + '" y="' + (cy - h/2).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="0.6" class="' + cls + '"/>';
+      } else {
+        cls = "d-pad d-pad-long";
+        var lw = 7.5 + p.w * 0.7, lh = 1.6 + p.w * 0.18;
+        shape = '<rect x="' + (cx - lw/2).toFixed(1) + '" y="' + (cy - lh/2).toFixed(1) + '" width="' + lw.toFixed(1) + '" height="' + lh.toFixed(1) + '" rx="0.4" class="' + cls + '"/>';
+      }
+      /* 居中细十字 — PCB 对位标记，长条形焊盘不画（避免与长条重叠） */
+      var cross = "";
+      if (p.kind !== "long") {
+        cross = '<g class="d-pad-cross" style="--cx:' + cx + ';--cy:' + cy + '"><line x1="' + (cx - 1.2) + '" y1="' + cy + '" x2="' + (cx + 1.2) + '" y2="' + cy + '"/><line x1="' + cx + '" y1="' + (cy - 1.2) + '" x2="' + cx + '" y2="' + (cy + 1.2) + '"/></g>';
+      }
+      padEls += shape + cross;
+    }
+    /* 元器件丝印外框：随机 3-4 个 IC/QFP 区域，让画面更像 PCB */
+    var silks = [];
+    var seed2 = 7;
+    function r2() { seed2 = (seed2 * 16807) % 2147483647; return seed2 / 2147483647; }
+    var verts = POLY[shapeKey];
+    for (var k = 0; k < 4; k++) {
+      var tries2 = 0, placed = false;
+      while (!placed && tries2++ < 60) {
+        var sw = 18 + Math.floor(r2() * 18);
+        var sh = 12 + Math.floor(r2() * 14);
+        var sx = Math.floor((40 + 8 + r2() * (260 - sw)) / 4) * 4;
+        var sy = Math.floor((40 + 8 + r2() * (160 - sh)) / 4) * 4;
+        var ok = verts ? pointInPolygon(sx + sw/2, sy + sh/2, verts) : inRounded(sx + sw/2, sy + sh/2);
+        if (!ok) continue;
+        var verts_ok = verts ? (pointInPolygon(sx, sy, verts) && pointInPolygon(sx + sw, sy, verts) && pointInPolygon(sx, sy + sh, verts) && pointInPolygon(sx + sw, sy + sh, verts)) : (inRounded(sx, sy) && inRounded(sx + sw, sy) && inRounded(sx, sy + sh) && inRounded(sx + sw, sy + sh));
+        if (!verts_ok) continue;
+        silks.push('<rect x="' + sx + '" y="' + sy + '" width="' + sw + '" height="' + sh + '" rx="1.4" class="d-silk"/>');
+        placed = true;
+      }
+    }
+    var silkEls = silks.join("");
+    gerberSvg.innerHTML =
+      '<path class="d-outline" d="' + s.path + '"/>' +
+      silkEls +
+      padEls +
+      '<text class="d-dim" x="170" y="224" text-anchor="middle">' + s.dims + ' mm</text>';
+    if (gerberCode) {
+      gerberCode.innerHTML = s.gerber.map(function (line, i) {
+        return '<span class="c-line" style="--i:' + i + '">' + line.replace(/\*/g, '<b>*</b>') + "</span>";
+      }).join("");
+    }
+    if (gerberStats) {
+      gerberStats.innerHTML =
+        '<span class="stat-chip">' + t("demo.stDims") + ' <b>' + s.dims + 'mm</b></span>' +
+        '<span class="stat-chip">' + t("demo.stVerts") + ' <b>' + s.verts + '</b></span>' +
+        '<span class="stat-chip">' + t("demo.stPads") + ' <b>' + pads.length + '</b></span>';
+    }
+  }
+  var shapeBtns = document.querySelectorAll("#shape-btns .shape-btn");
+  shapeBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      shapeBtns.forEach(function (x) { x.classList.remove("is-on"); });
+      b.classList.add("is-on");
+      renderGerber(b.getAttribute("data-shape"));
+    });
+  });
+  renderGerber("rect");
+
+  /* ==========================================================
+     LIVE Demo 2 · 螺丝布局计算器（镜头 4）
+     与应用 config.ts 同算法：windowHalfXY / computeJigSize /
+     screwPositions / cornerScrews / 钢网自动推荐
+  ========================================================== */
+  var SCREW_SPECS = {
+    "M2.5": { holeD: 2.7 }, "M3": { holeD: 3.2 }, "M4": { holeD: 4.3 }, "M5": { holeD: 5.3 }
+  };
+  var demoCfg = { pcbX: 80, pcbY: 60, spacing: 40, spec: "M3" };
+
+  function windowHalfXY(c) {
+    var clr = 0.15; // pcbPocketClearance 默认值
+    var slotHX = c.pcbX / 2 + clr, slotHY = c.pcbY / 2 + clr;
+    var slotHalfMax = Math.max(slotHX, slotHY);
+    // 钢网自动推荐：板子最大边 + 20mm，10mm 步进
+    var stencil = Math.ceil((Math.max(c.pcbX, c.pcbY) + 20) / 10) * 10;
+    // 台阶宽自动值：均边 8%，夹 6~12
+    var avg = (c.pcbX + c.pcbY) / 2;
+    var margin = Math.min(12, Math.max(6, Math.round(avg * 0.08 * 2) / 2));
+    margin = Math.max(margin, stencil / 2 - slotHalfMax + 2.0);
+    return { half: slotHalfMax + margin + 0.4, stencil: stencil };
+  }
+  function computeJigSize(c) {
+    var wh = windowHalfXY(c);
+    var raw = 2 * (wh.half + 24);            // 周圈孔带 + 外缘
+    var floor = wh.stencil + 20;             // 夹具必须大于钢网
+    return Math.max(60, Math.ceil(Math.max(raw, floor) / 20) * 20);
+  }
+  function screwPositions(c, jig) {
+    var out = [];
+    if (c.spacing <= 0) return out;
+    var half = windowHalfXY(c).half;
+    var band = Math.max(jig / 2 - 10, half + 4);
+    var limit = jig / 2 - 14;
+    if (limit < c.spacing) {
+      if (limit > 0) out.push([0, band], [0, -band], [band, 0], [-band, 0]);
+      return out;
+    }
+    var n = Math.floor(limit / c.spacing);
+    var seen = {};
+    for (var i = -n; i <= n; i++) {
+      var cc = i * c.spacing;
+      if (Math.abs(cc) > limit) continue;
+      [[cc, band], [cc, -band], [band, cc], [-band, cc]].forEach(function (p) {
+        var key = p[0].toFixed(3) + "," + p[1].toFixed(3);
+        if (!seen[key]) { seen[key] = 1; out.push(p); }
+      });
+    }
+    return out;
+  }
+  var screwSvg = document.getElementById("screw-svg");
+  var screwStats = document.getElementById("screw-stats");
+
+  function renderScrews() {
+    if (!screwSvg) return;
+    var c = demoCfg;
+    var jig = computeJigSize(c);
+    var wh = windowHalfXY(c);
+    var peri = screwPositions(c, jig);
+    var cs = Math.max(jig / 2 - 7, wh.half + 3.5);
+    var corner = [[cs, cs], [cs, -cs], [-cs, cs], [-cs, -cs]];
+
+    var S = 300, pad = 18, scale = (S - 2 * pad) / jig, half = jig / 2;
+    function P(x, y) { return [pad + (half + x) * scale, pad + (half + y) * scale]; }
+
+    var periEls = peri.map(function (p) {
+      var q = P(p[0], p[1]);
+      return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.4" class="s-peri"/>';
+    }).join("");
+    var cornerEls = corner.map(function (p) {
+      var q = P(p[0], p[1]);
+      return '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="5.4" class="s-corner"/>';
+    }).join("");
+    var win = wh.half * 2 * scale;
+    var winX = pad + (jig * scale - win) / 2;
+
+    screwSvg.innerHTML =
+      '<rect x="' + pad + '" y="' + pad + '" width="' + (jig * scale).toFixed(1) + '" height="' + (jig * scale).toFixed(1) + '" rx="8" class="s-jig"/>' +
+      '<rect x="' + winX.toFixed(1) + '" y="' + winX.toFixed(1) + '" width="' + win.toFixed(1) + '" height="' + win.toFixed(1) + '" rx="6" class="s-win"/>' +
+      '<rect x="' + (winX + win * 0.16).toFixed(1) + '" y="' + (winX + win * 0.2).toFixed(1) + '" width="' + (win * 0.68).toFixed(1) + '" height="' + (win * 0.6).toFixed(1) + '" rx="3" class="s-pcb"/>' +
+      periEls + cornerEls +
+      '<text x="' + (S / 2) + '" y="' + (S - 4) + '" text-anchor="middle" class="s-dim">JIG ' + jig + '×' + jig + ' mm</text>';
+
+    if (screwStats) {
+      var total = peri.length + corner.length;
+      screwStats.innerHTML =
+        '<span class="stat-chip">' + t("demo.stScrews") + ' <b>' + total + '</b></span>' +
+        '<span class="stat-chip">' + t("demo.stWindow") + ' <b>' + (wh.half * 2).toFixed(1) + 'mm</b></span>' +
+        '<span class="stat-chip">' + t("demo.stJig") + ' <b>' + jig + 'mm</b></span>' +
+        '<span class="stat-chip">' + t("demo.stHole") + ' <b>Ø' + SCREW_SPECS[c.spec].holeD + '</b></span>';
+    }
+  }
+  function bindRange(id, valId, key) {
+    var el = document.getElementById(id);
+    var val = document.getElementById(valId);
+    if (!el) return;
+    el.addEventListener("input", function () {
+      demoCfg[key] = Number(el.value);
+      if (val) val.innerHTML = (key === "spacing" && Number(el.value) === 0 ? t("demo.off") : el.value) + "<i>mm</i>";
+      renderScrews();
+    });
+  }
+  bindRange("in-pcbx", "v-pcbx", "pcbX");
+  bindRange("in-pcby", "v-pcby", "pcbY");
+  bindRange("in-spacing", "v-spacing", "spacing");
+  var specBtns = document.querySelectorAll("#spec-btns .shape-btn");
+  specBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      specBtns.forEach(function (x) { x.classList.remove("is-on"); });
+      b.classList.add("is-on");
+      demoCfg.spec = b.getAttribute("data-spec");
+      renderScrews();
+    });
+  });
+  renderScrews();
+
+  /* ==========================================================
+     语言切换绑定 + 初始化
+  ========================================================== */
+  var langToggle = document.getElementById("lang-toggle");
+  if (langToggle) {
+    langToggle.addEventListener("click", function () {
+      applyLang(lang === "zh" ? "en" : "zh");
+    });
+  }
+  applyLang(lang);
+})();
+</script>
+</body>
+</html>

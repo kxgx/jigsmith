@@ -1,0 +1,85 @@
+@import "./traework-theme.css";
+
+:root {
+  font-family: "SF Pro Text", "PingFang SC", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+
+  color: var(--text-default);
+  background-color: var(--bg-base-secondary);
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+/* Scrollbar: subtle, TraeWork-style */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(115, 115, 115, 0.16);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(115, 115, 115, 0.28);
+  background-clip: padding-box;
+}
+
+/* Selection */
+::selection {
+  background: rgba(62, 125, 98, 0.12);
+  color: #171717;
+}
+
+html.dark ::selection {
+  background: rgba(90, 155, 127, 0.28);
+  color: #E8E8E8;
+}
+
+/* 键盘焦点指示:Tab 导航时按钮/链接显示品牌色描边(鼠标点击不触发) */
+button:focus-visible,
+a:focus-visible,
+[role='button']:focus-visible,
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: 2px solid var(--bg-brand);
+  outline-offset: -2px;
+}
+
+/* 无边框窗口描边:Win10 下窗口不再融入桌面;
+   Win11 系统圆角会裁掉四角,不冲突 */
+#app::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border: 1px solid var(--border-neutral-l2);
+  pointer-events: none;
+  z-index: 2147483647;
+}

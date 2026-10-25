@@ -1,0 +1,52 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Rust / Tauri 构建产物
+src-tauri/target
+src-tauri/gen
+
+# 内置 Python 引擎环境(scripts/build-python-env.ps1 生成,~700MB,不入库)
+src-tauri/resources/python-env/*
+!src-tauri/resources/python-env/.gitkeep
+
+# 构建时从 python/ 自动同步的脚本副本(build.rs 生成,不入库)
+src-tauri/resources/scripts/jig_generator.py
+
+# Python
+__pycache__/
+*.pyc
+
+# CAD 导出产物 / 调试残留(不入库)
+*.STEP
+*.stl
+python/test_input.json
+python/test_polygon.json
+test_params.json
+
+# Claude Code 本地配置
+.claude/
+
+# 本地测试产物
+test_out/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
