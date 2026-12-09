@@ -32,7 +32,10 @@ export interface Params {
   smdClearance: number;
   thtClearance: number;
   depthClearance: number;
+  depthStep: number;
   mergeGap: number;
+  mergeExtent: number;
+  smdSingleLevel: boolean;
   heightTol: number;
   rim: number;
   floor: number;
@@ -65,7 +68,10 @@ export const defaultParams: Params = {
   smdClearance: 0.35,
   thtClearance: 0.15,
   depthClearance: 0.4,
-  mergeGap: 0.6,
+  depthStep: 0.5,
+  mergeGap: 1.0,
+  mergeExtent: 12,
+  smdSingleLevel: true,
   heightTol: 0.2,
   rim: 12,
   floor: 4,
@@ -84,3 +90,4 @@ export function generateFixture(path: string, params: Params): Promise<FixtureSt
 export function saveFixture(path: string, target: string, params: Params): Promise<FixtureStats> {
   return invoke<FixtureStats>("save_fixture", { path, target, params });
 }
+

@@ -182,14 +182,26 @@ onMounted(async () => {
             <label>深度余量<span class="hint">槽底到元件</span></label>
             <ElInputNumber v-model="params.depthClearance" :min="0" :max="2" :step="0.1" :precision="2" size="small" />
           </div>
+          <div class="row">
+            <label>台阶高度<span class="hint">槽底按此步长取整</span></label>
+            <ElInputNumber v-model="params.depthStep" :min="0.1" :max="5" :step="0.1" :precision="2" size="small" />
+          </div>
 
           <div class="group-title">贴片合并</div>
           <div class="row">
-            <label>相邻间距<span class="hint">小于该间距就并槽</span></label>
-            <ElInputNumber v-model="params.mergeGap" :min="0" :max="5" :step="0.1" :precision="2" size="small" />
+            <label>贴片单层<span class="hint">所有贴片共用一层槽底</span></label>
+            <ElSwitch v-model="params.smdSingleLevel" size="small" />
           </div>
           <div class="row">
-            <label>同高判定<span class="hint">高度差在此范围内算同高</span></label>
+            <label>相邻间距<span class="hint">小于该间距就并槽</span></label>
+            <ElInputNumber v-model="params.mergeGap" :min="0" :max="6" :step="0.1" :precision="2" size="small" />
+          </div>
+          <div class="row">
+            <label>并槽最大尺寸<span class="hint">0 = 不限</span></label>
+            <ElInputNumber v-model="params.mergeExtent" :min="0" :max="60" :step="1" :precision="1" size="small" />
+          </div>
+          <div class="row">
+            <label>同高判定<span class="hint">单层关闭时才会用到</span></label>
             <ElInputNumber v-model="params.heightTol" :min="0.05" :max="2" :step="0.05" :precision="2" size="small" />
           </div>
 
