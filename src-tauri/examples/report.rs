@@ -15,6 +15,7 @@ fn main() {
     let rest: Vec<String> = args.collect();
     let dump = rest.iter().any(|a| a == "--dump");
     let cyl = rest.iter().any(|a| a == "--cyl");
+    let pockets = rest.iter().any(|a| a == "--pockets");
     let jig = rest
         .iter()
         .position(|a| a == "--jig")
@@ -27,10 +28,11 @@ fn main() {
         if dump {
             println!("#,minx,miny,minz,maxx,maxy,maxz,dx,dy,dz");
             for (i, s) in solids.iter().enumerate() {
-                let size = s.size();
+                let b = s.bounds;
+                let size = b.size();
                 println!(
                     "{},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4}",
-                    i, s.min[0], s.min[1], s.min[2], s.max[0], s.max[1], s.max[2],
+                    i, b.min[0], b.min[1], b.min[2], b.max[0], b.max[1], b.max[2],
                     size[0], size[1], size[2]
                 );
             }
@@ -38,16 +40,16 @@ fn main() {
         if cyl {
             let board_idx = (0..solids.len())
                 .filter(|i| {
-                    let size = solids[*i].size();
+                    let size = solids[*i].bounds.size();
                     size[2] > 0.4 && size[2] < 5.0
                 })
                 .max_by(|a, b| {
-                    let sa = solids[*a].size();
-                    let sb = solids[*b].size();
+                    let sa = solids[*a].bounds.size();
+                    let sb = solids[*b].bounds.size();
                     (sa[0] * sa[1]).partial_cmp(&(sb[0] * sb[1])).unwrap()
                 })
                 .expect("board");
-            let board = solids[board_idx];
+            let board = solids[board_idx].bounds;
             println!("#board {board_idx} z {:.3}..{:.3}", board.min[2], board.max[2]);
             println!("#,cx,cy,cz,r");
             for c in doc.vertical_cylinders(&board) {
@@ -81,6 +83,19 @@ fn main() {
         }
     }
 
+    if pockets {
+        match design_from_step(&path, &Default::default()) {
+            Ok((design, _)) => {
+                println!("#,x0,y0,x1,y1,top");
+                for p in &design.plate.pockets {
+                    println!("{:.3},{:.3},{:.3},{:.3},{:.3}", p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1, p.top);
+                }
+            }
+            Err(e) => eprintln!("error: {e}"),
+        }
+        return;
+    }
+
     if let Some(out) = jig {
         let started = std::time::Instant::now();
         match design_from_step(&path, &Default::default()) {
@@ -98,3 +113,5 @@ fn main() {
         }
     }
 }
+
+

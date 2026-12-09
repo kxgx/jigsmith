@@ -9,6 +9,14 @@
 use super::step::*;
 use std::collections::{HashMap, HashSet};
 
+/// One closed solid, placed in world coordinates, tagged with the component
+/// occurrence it belongs to (the top-level child of the board assembly).
+#[derive(Clone, Copy, Debug)]
+pub struct PlacedSolid {
+    pub bounds: SolidBox,
+    pub component: u32,
+}
+
 pub type Mat4 = [[f64; 4]; 4];
 
 fn identity() -> Mat4 {
@@ -158,7 +166,7 @@ struct Occurrence {
 }
 
 /// Every closed solid of the file, placed where the assembly puts it.
-pub fn world_solids(doc: &StepDoc) -> (Vec<SolidBox>, Vec<String>) {
+pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
     let n = doc.ents.len() as u32;
     let mut notes = Vec::new();
 
@@ -288,10 +296,11 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<SolidBox>, Vec<String>) {
         m
     };
 
-    let mut out: Vec<SolidBox> = Vec::new();
-    let mut emitted: HashSet<u32> = HashSet::new();
-    let mut stack: Vec<(u32, Mat4, usize)> = vec![(root, identity(), 0)];
-    while let Some((pd, world, depth)) = stack.pop() {
+    let mut out: Vec<PlacedSolid> = Vec::new();
+    // The occurrence instance is the identity of a placed component: a product
+    // definition can be shared by many placements, the occurrence cannot.
+    let mut stack: Vec<(u32, Mat4, usize, u32)> = vec![(root, identity(), 0, 0)];
+    while let Some((pd, world, depth, occurrence)) = stack.pop() {
         if depth > 64 {
             notes.push("assembly tree deeper than 64; stopped".into());
             break;
@@ -305,10 +314,9 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<SolidBox>, Vec<String>) {
         }
         if let Some(v) = own.get(&pd) {
             for &s in v {
-                if child_solids.contains(&s) || emitted.contains(&s) {
+                if child_solids.contains(&s) {
                     continue;
                 }
-                emitted.insert(s);
                 let local = solid_bounds(doc, s);
                 if local.is_empty() {
                     continue;
@@ -322,21 +330,26 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<SolidBox>, Vec<String>) {
                     ];
                     placed.expand_point(apply(&world, p));
                 }
-                out.push(placed);
+                out.push(PlacedSolid { bounds: placed, component: occurrence });
             }
         }
-        for o in occs.iter().filter(|o| o.parent == pd) {
-            stack.push((o.child, mul(&world, &o.xform), depth + 1));
+        for (occ_id, o) in occs.iter().enumerate().filter(|(_, o)| o.parent == pd) {
+            stack.push((o.child, mul(&world, &o.xform), depth + 1, occ_id as u32));
         }
     }
 
     if std::env::var_os("JIGSMITH_DEBUG").is_some() {
         eprintln!("rep_of_pd={} rels={} occs={} emitted={}", rep_of_pd.len(), rels.len(), occs.len(), out.len());
         for (i, b) in out.iter().take(4).enumerate() {
-            eprintln!("  [{}] x {:.2}..{:.2} y {:.2}..{:.2} z {:.2}..{:.2}", i, b.min[0], b.max[0], b.min[1], b.max[1], b.min[2], b.max[2]);
+            eprintln!("  [{}] x {:.2}..{:.2} y {:.2}..{:.2} z {:.2}..{:.2}", i, b.bounds.min[0], b.bounds.max[0], b.bounds.min[1], b.bounds.max[1], b.bounds.min[2], b.bounds.max[2]);
         }
     }
     (out, notes)
 }
+
+
+
+
+
 
 

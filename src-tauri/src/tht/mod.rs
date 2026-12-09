@@ -12,6 +12,7 @@ use tauri::Manager;
 
 use kernel::{Plate, Rect};
 use step::{SolidBox, StepDoc};
+use step_assembly::PlacedSolid;
 
 #[derive(Default)]
 pub struct Engine {
@@ -20,7 +21,7 @@ pub struct Engine {
 
 struct Parsed {
     doc: StepDoc,
-    solids: Vec<SolidBox>,
+    solids: Vec<PlacedSolid>,
     notes: Vec<String>,
 }
 
@@ -43,7 +44,11 @@ impl Engine {
         let (mut solids, more) = step_assembly::world_solids(&doc);
         if solids.is_empty() {
             let (flat, flat_notes) = doc.solids();
-            solids = flat;
+            solids = flat
+                .into_iter()
+                .enumerate()
+                .map(|(i, bounds)| PlacedSolid { bounds, component: i as u32 } )
+                .collect();
             notes.extend(flat_notes);
         }
         notes.extend(more);
@@ -69,10 +74,10 @@ impl Engine {
 // Board frame
 // ---------------------------------------------------------------------------
 
-fn detect_board(solids: &[SolidBox]) -> Option<usize> {
+fn detect_board(solids: &[PlacedSolid]) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
     for (i, s) in solids.iter().enumerate() {
-        let size = s.size();
+        let size = s.bounds.size();
         if size[2] <= 0.4 || size[2] > 5.0 {
             continue;
         }
@@ -150,7 +155,10 @@ pub struct ParamsDto {
     pub smd_clearance: f64,
     pub tht_clearance: f64,
     pub depth_clearance: f64,
+    pub depth_step: f64,
     pub merge_gap: f64,
+    pub merge_extent: f64,
+    pub smd_single_level: bool,
     pub height_tol: f64,
     pub rim: f64,
     pub floor: f64,
@@ -166,7 +174,10 @@ impl Default for ParamsDto {
             smd_clearance: p.smd_clearance,
             tht_clearance: p.tht_clearance,
             depth_clearance: p.depth_clearance,
+            depth_step: p.depth_step,
             merge_gap: p.merge_gap,
+            merge_extent: p.merge_extent,
+            smd_single_level: p.smd_single_level,
             height_tol: p.height_tol,
             rim: p.rim,
             floor: p.floor,
@@ -183,7 +194,10 @@ impl ParamsDto {
             smd_clearance: self.smd_clearance.max(0.0),
             tht_clearance: self.tht_clearance.max(0.0),
             depth_clearance: self.depth_clearance.max(0.0),
+            depth_step: if self.depth_step > 0.0 { self.depth_step } else { 0.01 },
             merge_gap: self.merge_gap.max(0.0),
+            merge_extent: self.merge_extent.max(2.0),
+            smd_single_level: self.smd_single_level,
             height_tol: self.height_tol.max(0.01),
             rim: self.rim.max(2.0),
             floor: self.floor.max(1.0),
@@ -257,15 +271,15 @@ pub struct FixtureStats {
 fn board_and_parts(parsed: &Parsed) -> Result<(usize, Frame, Vec<usize>), String> {
     let idx = detect_board(&parsed.solids)
         .ok_or("could not find a board: no thin, board-sized solid in this STEP file")?;
-    let board = &parsed.solids[idx];
+    let board = parsed.solids[idx].bounds;
     let others: Vec<usize> = (0..parsed.solids.len()).filter(|i| *i != idx).collect();
-    let comps: Vec<SolidBox> = others.iter().map(|i| parsed.solids[*i]).collect();
-    let frame = Frame::new(board, &comps);
+    let comps: Vec<SolidBox> = others.iter().map(|i| parsed.solids[*i].bounds).collect();
+    let frame = Frame::new(&board, &comps);
     Ok((idx, frame, others))
 }
 
 fn holes_for(parsed: &Parsed, board_idx: usize, frame: &Frame) -> Vec<[f64; 2]> {
-    let board = parsed.solids[board_idx];
+    let board = parsed.solids[board_idx].bounds;
     let mut out: Vec<([f64; 2], f64)> = Vec::new();
     for cyl in parsed.doc.vertical_cylinders(&board) {
         if cyl.axis[2].abs() < 0.95 {
@@ -286,23 +300,38 @@ fn holes_for(parsed: &Parsed, board_idx: usize, frame: &Frame) -> Vec<[f64; 2]> 
     out.into_iter().map(|(p, _)| p).collect()
 }
 
-fn build_design(parsed: &Parsed, params: &ParamsDto) -> Result<(recipe::Design, FixtureStats), String> {
-    let (board_idx, frame, others) = board_and_parts(parsed)?;
-    let board = parsed.solids[board_idx];
-    let size = board.size();
-
-    // Parts in fixture coordinates.
-    let mut parts: Vec<(Rect, f64, f64)> = Vec::new();
-    for i in &others {
-        let s = parsed.solids[*i];
-        let (x0, x1) = frame.x(&s);
-        let (y0, y1) = frame.y(&s);
-        if (x1 - x0) < 1e-4 && (y1 - y0) < 1e-4 {
+/// One entry per physical component in fixture coordinates:
+/// (footprint, how deep it reaches below the board face, how close it comes —
+/// negative when the part runs through the board).
+fn component_parts(parsed: &Parsed, frame: &Frame, others: &[usize]) -> Vec<(Rect, f64, f64)> {
+    let mut merged: std::collections::HashMap<u32, (Rect, f64, f64)> = std::collections::HashMap::new();
+    for &i in others {
+        let s = &parsed.solids[i];
+        let (x0, x1) = frame.x(&s.bounds);
+        let (y0, y1) = frame.y(&s.bounds);
+        let (near, far) = frame.depth(&s.bounds);
+        let r = Rect::new(x0, y0, x1, y1);
+        if r.width() <= 0.0 || r.height() <= 0.0 {
             continue;
         }
-        let (near, far) = frame.depth(&s);
-        parts.push((Rect::new(x0, y0, x1, y1), far.max(0.0), near));
+        merged
+            .entry(s.component)
+            .and_modify(|e| {
+                e.0 = e.0.union(&r);
+                e.1 = e.1.max(far);
+                e.2 = e.2.min(near);
+            })
+            .or_insert((r, far, near));
     }
+    let mut out: Vec<(Rect, f64, f64)> = merged.into_values().collect();
+    out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+fn build_design(parsed: &Parsed, params: &ParamsDto) -> Result<(recipe::Design, FixtureStats), String> {
+    let (board_idx, frame, others) = board_and_parts(parsed)?;
+    let board = parsed.solids[board_idx].bounds;
+    let size = board.size();
+    let parts = component_parts(parsed, &frame, &others);
 
     let holes = holes_for(parsed, board_idx, &frame);
     let board_rect = Rect::new(-size[0] * 0.5, -size[1] * 0.5, size[0] * 0.5, size[1] * 0.5);
@@ -351,7 +380,11 @@ pub fn design_from_step(
     notes.extend(more);
     if solids.is_empty() {
         let (flat, flat_notes) = doc.solids();
-        solids = flat;
+        solids = flat
+            .into_iter()
+            .enumerate()
+            .map(|(i, bounds)| PlacedSolid { bounds, component: i as u32 })
+            .collect();
         notes.extend(flat_notes);
     }
     if solids.len() < 2 {
@@ -379,17 +412,10 @@ fn write_stl(mesh: &kernel::Mesh, path: &PathBuf) -> Result<(), String> {
 pub async fn analyze_step(engine: tauri::State<'_, Engine>, path: String) -> Result<Analysis, String> {
     engine.with_parsed(&path, |parsed| {
         let (board_idx, frame, others) = board_and_parts(parsed)?;
-        let board = parsed.solids[board_idx];
+        let board = parsed.solids[board_idx].bounds;
         let size = board.size();
         let holes = holes_for(parsed, board_idx, &frame);
-        let mut parts: Vec<(Rect, f64, f64)> = Vec::new();
-        for i in &others {
-            let s = parsed.solids[*i];
-            let (x0, x1) = frame.x(&s);
-            let (y0, y1) = frame.y(&s);
-            let (near, far) = frame.depth(&s);
-            parts.push((Rect::new(x0, y0, x1, y1), far.max(0.0), near));
-        }
+        let parts = component_parts(parsed, &frame, &others);
         let comps = recipe::group_components(&parts, &holes, 0.2);
         let tht = comps.iter().filter(|c| c.tht).count();
         Ok(Analysis {
@@ -486,7 +512,11 @@ pub fn report(path: &str) -> Result<StepReport, String> {
     notes.extend(more);
     if solids.is_empty() {
         let (flat, flat_notes) = doc.solids();
-        solids = flat;
+        solids = flat
+            .into_iter()
+            .enumerate()
+            .map(|(i, bounds)| PlacedSolid { bounds, component: i as u32 })
+            .collect();
         notes.extend(flat_notes);
     }
     let parsed = Parsed {
@@ -495,17 +525,10 @@ pub fn report(path: &str) -> Result<StepReport, String> {
         notes,
     };
     let (idx, frame, others) = board_and_parts(&parsed)?;
-    let board = parsed.solids[idx];
+    let board = parsed.solids[idx].bounds;
     let size = board.size();
     let holes = holes_for(&parsed, idx, &frame);
-    let mut parts: Vec<(Rect, f64, f64)> = Vec::new();
-    for i in &others {
-        let s = parsed.solids[*i];
-        let (x0, x1) = frame.x(&s);
-        let (y0, y1) = frame.y(&s);
-        let (near, far) = frame.depth(&s);
-        parts.push((Rect::new(x0, y0, x1, y1), far.max(0.0), near));
-    }
+    let parts = component_parts(&parsed, &frame, &others);
     let comps = recipe::group_components(&parts, &holes, 0.2);
     let tht = comps.iter().filter(|c| c.tht).count();
     let mut notes = parsed.notes;
@@ -523,6 +546,12 @@ pub fn report(path: &str) -> Result<StepReport, String> {
         notes,
     })
 }
+
+
+
+
+
+
 
 
 
