@@ -1,36 +1,27 @@
 [package]
-name = "mason"
-version = "0.2.12"
-description = "Mason - Generate 3D-printable solder-paste stencil jigs from Gerber"
-authors = ["you"]
+name = "jigsmith"
+version = "0.1.0"
+description = "JigSmith - Generate 3D-printable through-hole soldering fixtures from a PCB 3D STEP model"
+authors = ["JigSmith contributors"]
 edition = "2021"
 
 [lib]
-name = "mason_lib"
+name = "jigsmith_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-store = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-thiserror = "1"
-tokio = { version = "1", features = ["process", "fs", "io-util", "time", "sync", "macros", "net"] }
-regex = "1"
-getrandom = "0.4"
-http-body-util = "0.1"
-hyper = { version = "1", features = ["server", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-if-addrs = "0.15"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
-[target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell"] }
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

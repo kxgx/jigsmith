@@ -1,36 +1,25 @@
 {
-  "name": "mason",
+  "name": "jigsmith",
   "private": true,
-  "version": "0.2.12",
+  "version": "0.1.0",
   "type": "module",
+  "description": "JigSmith — 从 PCB 3D STEP 快速生成插件焊接治具",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
-    "build:python-env": "powershell -ExecutionPolicy Bypass -File scripts/build-python-env.ps1",
-    "test:release": "node --test scripts/prepare-release.node.mjs",
-    "test": "vitest"
+    "tauri:build": "tauri build"
   },
   "dependencies": {
-    "@element-plus/icons-vue": "^2.3.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-fs": "^2",
-    "@tauri-apps/plugin-opener": "^2.5.5",
-    "@tauri-apps/plugin-process": "^2.4.0",
-    "@tauri-apps/plugin-shell": "^2",
-    "@tauri-apps/plugin-store": "^2",
-    "@tauri-apps/plugin-updater": "^2.14.0",
+    "@tauri-apps/plugin-opener": "^2",
     "element-plus": "^2.8.0",
-    "gerber-parser": "^4.2.7",
-    "jszip": "^3.10.1",
-    "pinia": "^2.2.0",
     "three": "^0.185.1",
-    "vue": "^3.5.13",
-    "vue-i18n": "^9.14.5"
+    "vue": "^3.5.13"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
@@ -38,8 +27,6 @@
     "@types/three": "^0.185.4",
     "@vitejs/plugin-vue": "^5.2.1",
     "typescript": "~5.6.2",
-    "vite": "^6.0.3",
-    "vitest": "^2.0.0",
-    "vue-tsc": "^2.1.10"
+    "vite": "^6.0.3"
   }
 }

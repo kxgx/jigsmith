@@ -1,264 +1,104 @@
-<div align="center">
+# JigSmith 治具匠
 
-![Mason Banner](./docs/banner_optimized.jpg)
+**从 PCB 3D 模型，一键生成可 3D 打印的插件（THT）焊接治具。**
 
-# <img src="./public/logo.svg" height="48" style="vertical-align:bottom;margin-bottom:-10px;" /> Mason
+拖入一块板子的 3D STEP 模型 → 得到一块"元件面朝下、焊接面朝上、与治具顶面平齐"的焊
+接底座：插件元件的引脚位置逐个精密开槽，贴片元件按"同高 + 相邻"合并成粗糙槽位。
 
-**Open-source PCB stencil and jig generator — turn Gerber files into 3D-printable solder paste stencils and alignment jigs**
-*Gerber parsing · Parametric CAD · Real-time 3D preview · Zero cloud dependency*
+> JigSmith 是 [Mason 泥瓦匠](https://github.com/NingZiXi/mason)（MIT）的改造版：
+> 保留它的 Tauri + Vue 桌面外壳，把"钢网/托盘"的 Python 几何引擎整个换掉，改成一套
+> 内置的精简参数化内核（见下文）。内核思路参考了 [SolidCraft](https://github.com/tangency-labs/solidcraft)
+> 的"一切皆命令、几何零依赖"的做法。
 
-[🌐 Mason official website](https://ningzixi.github.io/mason/) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [📝 Changelog](https://github.com/NingZiXi/mason/releases) · [🐛 Report Issues](https://github.com/NingZiXi/mason/issues) · [👤 Author](https://github.com/NingZiXi)
+![示例治具](docs/fixture-example.png)
 
-[![CI](https://github.com/NingZiXi/mason/actions/workflows/ci.yml/badge.svg)](https://github.com/NingZiXi/mason/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-3E7D62.svg)](./LICENSE) [![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8DB.svg)](https://tauri.app) [![Vue 3](https://img.shields.io/badge/Vue-3-42b883.svg)](https://vuejs.org) [![Rust](https://img.shields.io/badge/Rust-stable-DEA584.svg)](https://www.rust-lang.org) [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](https://www.python.org) [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-3E7D62)](#getting-started)
+> 上图：用本项目从 61.7 × 44.3 mm 的 ESP32 板直接生成的治具（docs/example-esp32-jig.stl）。
 
-### ⬇️ Download
+## 它解决什么问题
 
-[![Windows](https://img.shields.io/badge/Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/NingZiXi/mason/releases/latest) [![macOS](https://img.shields.io/badge/macOS-222222?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/NingZiXi/mason/releases/latest) [![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/NingZiXi/mason/releases/latest)
+手工焊插件最烦的不是焊，是**板子放不平、拿不稳**——元件在下面顶着，板子一按就翘。
+传统做法是拿 CAD 把 404 个元件一个个布尔切除，慢且容易出倒扣。JigSmith 的判断是：
 
-> Prebuilt installers are available for all three platforms. Get the latest from [Releases](https://github.com/NingZiXi/mason/releases/latest).
+- **插件元件**（引脚过板、板上有通孔）→ 必须精确：每个元件一个紧贴的槽，槽底到元件
+  底部留 0.4 mm；
+- **贴片元件**（其余）→ 不用精细：高度相同、间距在阈值内的一律并成一个大槽，少算几
+  百次布尔，也顺手把"落板"变简单（直壁、无倒扣）。
 
-</div>
+结果就是：**404 个元件的板子，2 秒出治具**。
 
-> **macOS (Apple Silicon):** The app is not notarized by Apple. Copy Mason to Applications first. If macOS blocks it, follow the [macOS installation guide](docs/MACOS.md); only allow a download you trust from this project's Releases.
+## 怎么工作
 
----
+```
+STEP 文件
+  │  step.rs          极简 ISO-10303-21 解析器：实体表 + 引用遍历，只取包围盒所需
+  │  step_assembly.rs 装配树：NEXT_ASSEMBLY_USAGE_OCCURRENCE + 变换，把每个零件放到位
+  │  recipe.rs        分元件（插件/贴片）、按高度分桶、相邻合并、算槽深与板厚
+  │  kernel.rs        精简参数化内核：矩形槽 → 压缩网格 → 三角网格（无布尔运算）
+  ▼
+STL
+```
 
-## 📌 Overview
+整条链路没有 Python、没有 OpenCASCADE、没有布尔内核，也没有任何运行时下载：
+`cargo build` 出来就是一个自包含的 exe。
 
-**Mason** is a desktop application built with Tauri 2 + Python (build123d) that converts Gerber ZIP files exported from JLCPCB into 3D-printable solder paste printing tools. It offers two working modes covering different scenarios from prototyping to small-batch production:
+### 为什么能不做布尔运算
 
-- **Stencil Jig Mode** — Generates a PCB tray, B-side base, and A-side cover. The metal stencil is clamped between the base and cover, then the assembly drops onto the tray and is aligned by its four integral posts.
-- **PCB Stencil Mode** — Directly generates an all-in-one stencil with a built-in PCB pocket based on the Paste Mask layer. Works independently without a jig, perfect for rapid prototyping.
+治具本质是**阶梯板**：在每一块矩形区域里，顶面高度是常数。把所有矩形的 x/y 边界压
+缩成网格，每个格子取"覆盖它的最深的槽"作为顶面高度，再生成顶面、台阶侧壁、外墙和底
+面，就是一块严密的封闭实体。复杂度 O(矩形数 × 网格)，实测 2200 个三角面、200 ms。
 
-The core design goal is a minimal workflow of "drag in Gerber → export STL", with sensible defaults that produce usable results out of the box.
+## 界面
 
----
+- 左栏：**源模型**（拖入或选择 `.step/.stp`）→ **参数** → **生成 / 导出**
+- 分析后先在视口里用绿/橙方块预览元件分布：绿 = 插件（逐个开精密槽），橙 = 贴片（同高相邻合并）
+- 生成后在 three.js 视口里检查治具，可直接导出 STL
 
-## ✨ Features
+### 参数
 
-### Gerber Parsing
-- Auto-detects board outline layers (`.GKO` / `Edge.Cuts` / `.GM1`) and paste mask layers (`.GTP` / `.GBP`)
-- Self-developed RS-274X parser supporting layer transform commands: `%LM` mirror, `%LR` rotation, `%LS` scaling
-- Supports G02/G03 arcs, multi-line D-codes, and irregular board outline extraction
-- Pad parsing covers circle / rectangle / obround / rounded rectangle / polygon / region fill aperture types
-- Supports repeated-board arrays and mixed-board panels; choose the entire panel or a specific PCB
-- In PCB Stencil mode, a missing or invalid outline is estimated from pad bounds, clearly marked and confirmed before export
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| 板框让位 | 0.25 mm | 板子落进定位槽的单边间隙 |
+| 插件让位 | 0.15 mm | 插件槽单边余量（要紧一点） |
+| 贴片让位 | 0.35 mm | 合并槽单边余量 |
+| 深度余量 | 0.40 mm | 槽底到元件最低点 |
+| 相邻间距 | 0.60 mm | 贴片槽合并的最大边距 |
+| 同高判定 | 0.20 mm | 高度差在此范围内算"一样高" |
+| 外框余量 | 12 mm | 板框外再留的边框 |
+| 底部余厚 | 4 mm | 最深槽下方的材料厚度 |
+| 板厚 | 0（自动）| 0 = 按最高元件自动算 |
+| 取板缺口 | 开 | 板子两侧各开一个手指槽，方便起板 |
 
-### Stencil Jig Mode
-- Four-part assembly: PCB tray at the bottom, followed by the B-side base, metal stencil, and A-side cover; four integral tray posts align the clamped assembly as it drops onto the tray
-- Screws are placed only around the A/B frame perimeter. The four corners are alignment posts, not screws; perimeter screw spacing and M2.5/M3/M3.5/M4/M5 specs are configurable
-- Jig size auto-calculated from stencil size (5mm steps); base and cover reusable for same-size PCBs
-- Full irregular PCB outline reproduction with adjustable pocket clearance
-- Double-sided paste printing: choose the print side, estimate relief areas from underside pads with an adjustable allowance, or draw rectangles, circles, and polygons. Generated areas are appended, preserve manual work, and can be undone. Check actual component outlines and set depth or through cuts individually or in batches. Merge selected areas with matching cut modes and depths into one enclosing rectangle, including the space between them; the tray retains bare-board support and thickens as needed.
-- Off-centre and shared stencils: set offsets by hand or match a photo to the Gerber paste layers. The desktop app also accepts a photo from your phone via a QR code on the same Wi-Fi. When both sides are cut on one sheet, confirm each side separately and export one dual-pocket PCB tray and one pair of frames.
+## 构建
 
-### PCB Stencil Mode
-- All-in-one stencil: PCB outer frame + top PCB pocket (depth = PCB thickness) + thin stencil layer at pocket bottom
-- Pad openings only penetrate the stencil layer, precisely aligned with board outline coordinates
-- Pad squaring (obround → right-angle rectangle, matching stencil manufacturer process)
-- Test-point filtering (on by default): combines Gerber purpose attributes, optional `FlyingProbeTesting.json` component/pin data, and isolated-circle geometry. Component pins, nearby circles and regular rows are protected; check the preview results.
-- 2D aperture inspection: compare source pads, actual apertures and overlays, with automatic filtering reasons
-- Manual apertures: edit only in Source pads; left-click or box-select to open, close or reset pads, right-drag to pan and scroll to zoom. Supports undo/redo and synchronization between panel and board scopes
-- Aperture scaling: Set the default aperture scale (50–100%) in the sidebar. In 2D inspection, select pads on the canvas or use **Select by size** in the right-hand **Inspection tools** panel to select by original short edge or area. Drag the individual scale slider (50–200%) to see the outline live, then click Apply. Choose 100% for the original size, or Restore default so the pads follow the sidebar value again. Check new overlaps in the overlay.
-- Post-processing options: dense pin staggering, large-hole grid
-- Outer frame shape switchable between "follow board shape" and "rectangle", with adjustable corner radius
-- Trapezoidal pick-and-place notch for easy PCB removal from the pocket
-
-### General
-- Real-time 3D preview (three.js) with background preheating of multiple parts, sub-second switching
-- Fast STL generation and caching reduce initial loading and repeated parameter-editing delays
-- Configuration presets: save current Default or custom settings as a new preset, update, rename or delete. Save, save as, or discard edits before switching. Restores the last selected saved preset at startup; presets exclude board dimensions, thickness and Gerber data
-- Parameter undo/redo with buttons and shortcuts; continuous edits and linked changes are grouped
-- Assembly preview with exploded view, PCB/stencil visibility, alignment posts, perimeter screws and nuts
-- Clamping-area plan view and estimated screw/nut sizes, lengths and quantities
-- Confirm unchecked metal stencil dimensions before export; closing unexported work prompts for confirmation
-- First-use guides and system-aware light/dark theme
-- Simplified Chinese / English / Japanese / Korean UI, with manual selection or system-language matching and English fallback
-- STL / STEP export with custom folder names and automatic numbering for duplicates; the final folder is created only after all parts succeed, with temporary files cleaned up on failure
-
----
-
-## 🛠️ Getting Started
-
-### Prerequisites
-
-| Tool | Version | Description |
-| --- | --- | --- |
-| Node.js | 20+ | Frontend build |
-| Rust | 1.77+ | Tauri backend compilation |
-| Python | 3.11+ | CAD geometry generation (dev mode) |
-
-### Development Mode
+需要 Rust ≥ 1.100 与 Node ≥ 22。
 
 ```bash
-# 1. Install Python dependencies
-pip install -r python/requirements.txt
-
-# 2. Install frontend dependencies and start
 npm install
-npm run tauri:dev
+npm run tauri dev      # 开发
+npm run tauri build    # 出安装包 / exe
 ```
 
-In development mode, the app auto-detects system Python (PATH / common install locations). If not detected or dependencies are missing, you can manually specify the path or use one-click install in the "Python Environment" card.
-
-### Build & Release (Bundled Python Engine, Zero Configuration for End Users)
-
-The release package embeds a complete Python + build123d/shapely/numpy runtime, so end users need to install nothing:
+命令行也能直接用内核（不需要界面）：
 
 ```bash
-# 1. Build bundled Python runtime (~500MB)
-npm run build:python-env
-
-# 2. Package desktop app
-npm run tauri:build
+cargo run --release --example report -- "board.step"                      # 解析报告
+cargo run --release --example report -- "board.step" --jig out.stl        # 直接出治具
 ```
 
-Installer artifacts are in `src-tauri/target/release/bundle/` (Windows: `.msi` / `.exe`).
+docs/example-esp32-jig.stl 就是用它从一块 61.7 × 44.3 mm 的 ESP32 板生成的。
 
-> **Note**: `resources` must use array syntax `["resources/python-env"]`. Map syntax `{"resources/python-env/**/*": "python-env/"}` flattens the `site-packages` directory tree and breaks dependencies.
+## 局限（实话实说）
 
----
+- **定位靠板框**：定位槽按板子的**包围盒**开（+0.25 mm），异形板会有点晃；需要更高精度
+  可以自己加定位销（当前版本没做圆孔/销，所有特征都是矩形，这是内核"零布尔"的代价）。
+- **贴片合并是包围盒合并**：合并槽比单个元件大，个别大元件（模组、卡座）周围留空较多。
+- **STEP 必须是装配体**：EasyEDA / 嘉立创、Altium、KiCad 的 3D 导出都是；如果导出成"扁平
+  无装配"的文件，所有零件会叠在原点（程序有回退，但位置不对）。
+- 只导出 STL（3D 打印用）。需要 STEP 可以后续加"分层实体 → B-rep"的导出。
 
-## 📖 Usage
+## 致谢与许可
 
-### Stencil Jig Mode
+- 桌面外壳、构建链、图标来自 [Mason](https://github.com/NingZiXi/mason)（MIT，见 `LICENSE`）。
+- 参数化建模思路参考 [SolidCraft](https://github.com/tangency-labs/solidcraft)（Apache-2.0）。
+- 本仓库代码同样以 MIT 发布。
 
-1. Drag in a Gerber ZIP to auto-detect the board outline; select the entire panel or a board if panelized
-2. Check PCB dimensions/thickness and enter the metal stencil’s actual outer length and width
-3. (Optional) Adjust advanced parameters: screw spacing, tray thickness, pocket clearance, etc.
-4. Preview the PCB tray (insert), B-side base, and A-side cover individually
-5. Click "Export", choose a location and confirm the export name — STL / STEP files are saved in a subfolder with that name
-
-### PCB Stencil Mode
-
-1. Switch to "PCB Stencil" mode
-2. Drag in a Gerber ZIP (must contain `.GTP` / `.GBP` paste mask layer)
-3. Select stencil layer thickness preset (Resin 0.15mm / Standard 0.2mm / FDM 0.3mm)
-4. (Optional) Adjust default aperture scale, frame width, outer corner radius, pick-and-place notch, etc.
-5. Check aperture positions and filtering in 2D inspection, edit if needed, then review the 3D model
-6. Export STL for slicing and printing, or STEP for further CAD editing
-
----
-
-## 🏗️ Architecture
-
-Mason uses a hybrid architecture of **Tauri 2 (Rust) + Vue 3 + Python (build123d)**:
-
-```
-┌────────────────────┐   IPC    ┌─────────────┐   spawn   ┌──────────────────┐
-│  Vue 3 Frontend    │ ───────▶ │  Rust Backend│ ────────▶ │ Python CAD Engine│
-│  three.js 3D View  │          │  Params JSON │           │ build123d+Shapely│
-│  Pinia State       │ ◀─────── │  STL bytes   │ ◀──────── │ jig_generator.py │
-└────────────────────┘          └─────────────┘           └──────────────────┘
-```
-
-- The frontend sends parameters through Tauri IPC; Rust schedules `python/jig_generator.py` to generate models
-- Python runs as a persistent process (stdin/stdout line JSON protocol) to avoid repeated startup overhead
-- STL cached in frontend by parameter hash; switching parts does not recompute; background preheating on app startup
-- Thousand-pad stencils use a fast STL path (numpy directly generates triangle faces + OCC planar meshing), achieving second-level rendering performance
-
-### Key Files
-
-| Path | Description |
-| --- | --- |
-| `python/jig_generator.py` | CAD geometry generation: `build_base` / `build_insert` / `build_cover` / `build_stencil` |
-| `src/lib/gerber/parser.ts` | RS-274X board outline parser |
-| `src/lib/gerber/pads.ts` | Paste mask pad geometry extraction |
-| `src/stores/config.ts` | Pinia global config state |
-| `src/components/ModelPreview.vue` | three.js 3D preview and STL cache |
-| `src/components/StencilForm.vue` | Stencil mode parameter panel |
-| `src/components/ConfigForm.vue` | Jig mode parameter panel |
-| `src-tauri/src/commands.rs` | Tauri IPC commands |
-| `src-tauri/src/scad.rs` | Python persistent process manager |
-
----
-
-## 🧪 Testing
-
-The project includes frontend unit tests and Python geometry verification tests:
-
-```bash
-# Frontend: Gerber parser unit tests
-npm test
-
-# Frontend type checking
-npx vue-tsc --noEmit
-
-# Rust compilation check
-cd src-tauri && cargo check
-
-# Python geometry end-to-end verification (build123d)
-python python/tests/run_all.py
-
-python -m pip install pytest
-python -m pytest python/test_jig_generator.py -q
-```
-
-Geometry verification covers screw layout, part geometry, irregular board outlines, stencil openings, notches, nut pockets, and component clearance. The separate pytest suite covers regressions such as per-pad aperture scaling.
-
-CI runs all checks via GitHub Actions on every push / PR.
-
----
-
-## 📁 Project Structure
-
-```
-mason/
-├── .github/workflows/ci.yml          # CI: vitest + vue-tsc + cargo check + python tests
-├── public/                           # Static assets (logo.svg)
-├── scripts/build-python-env.ps1      # Bundled Python runtime build script
-├── src/                              # Vue 3 frontend
-│   ├── components/                   # Business components (ConfigForm / StencilForm / ModelPreview ...)
-│   ├── composables/                  # useGerberOutline / useGerberStencil
-│   ├── lib/gerber/                   # Self-developed Gerber parser + unit tests
-│   ├── i18n/                         # Chinese / English / Japanese / Korean i18n
-│   └── stores/                       # Pinia state management
-├── src-tauri/                        # Rust backend (Tauri)
-│   └── src/{commands,scad,python_detect,generation,error}.rs
-├── python/
-│   ├── jig_generator.py              # build123d CAD generation (base/insert/cover/stencil)
-│   └── tests/                        # Geometry end-to-end tests
-├── test_gerber/                      # Sample Gerber files
-└── README.md
-```
-
----
-
-## ❓ FAQ
-
-**Q: App shows "Python not detected" on startup?**
-A: In development mode, the app probes PATH and standard install locations. If Python is in a custom path, manually specify `python.exe` in the "Python Environment" card — it must have `build123d`, `shapely`, and `numpy` installed. Release builds include a bundled engine, so this step is unnecessary.
-
-**Q: Gerber ZIP parsing fails?**
-A: Board outline detection relies on `.GKO` / `*Edge.Cuts*` / `.GM1` files; PCB Stencil mode requires a `.GTP` or `.GBP` paste mask layer. In that mode, a missing or invalid outline is estimated from pad bounds and must be checked before export. If parsing fails, check the actual layer files and extensions inside the ZIP.
-
-**Q: Stencil pads don't align with PCB pads?**
-A: Mason squares obround pads by default (matching stencil manufacturer process) and aligns to the PCB board outline center. If misalignment persists, check whether the Gerber coordinate system matches the outline layer.
-
-**Q: Where are exported files?**
-A: A subfolder with your export name is created in the selected directory. The name defaults to the imported filename and can be edited. All generated STL / STEP files go inside; a number is added if the name already exists, keeping previous files intact.
-
----
-
-## 📄 License
-
-[MIT](./LICENSE)
-
----
-
-## 🙏 Acknowledgements
-
-- [build123d](https://github.com/gumyr/build123d) — Python parametric CAD kernel
-- [Tauri](https://tauri.app/) — Desktop app framework
-- [Vue 3](https://vuejs.org/) / [Pinia](https://pinia.vuejs.org/) / [Element Plus](https://element-plus.org/) / [three.js](https://threejs.org/)
-- [Shapely](https://github.com/shapely/shapely) — 2D geometry operations
-
----
-
-<div align="center">
-
-If you find this project helpful, please give it a ⭐ Star! Your support means a lot 🙏
-
-[![Star History Chart](https://img.shields.io/github/stars/NingZiXi/mason?style=social)](https://github.com/NingZiXi/mason/stargazers)
-
-</div>

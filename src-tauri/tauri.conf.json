@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Mason",
-  "version": "0.2.12",
-  "identifier": "cn.local.mason",
+  "productName": "JigSmith",
+  "version": "0.1.0",
+  "identifier": "cn.local.jigsmith",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,28 +12,27 @@
   "app": {
     "windows": [
       {
-        "title": "Mason",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 960,
-        "minHeight": 560,
+        "label": "main",
+        "title": "JigSmith 治具匠",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 1000,
+        "minHeight": 620,
         "resizable": true,
-        "dragDropEnabled": true,
-        "decorations": false
+        "dragDropEnabled": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPCACHE/**", "$APPLOCALDATA/**", "$TEMP/**"]
+      }
     }
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
     "targets": "all",
-    "macOS": {
-      "signingIdentity": "-"
-    },
-    "resources": ["resources/python-env", "resources/scripts"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -42,14 +41,7 @@
       "icons/icon.ico"
     ],
     "category": "DeveloperTool",
-    "shortDescription": "PCB 钢网夹具生成器",
-    "longDescription": "根据 PCB Gerber 文件自动生成 3D 打印的锡膏刷钢网定位夹具"
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFGMkUxQTAyQUY4NkQ4OQpSV1NKYmZncW9PSHlBVTNFWUZlREFFZ1B3NDVFK2dhaU5QWDRvb0hhYXJZYU5FR1hCYmt0NXNNUwo=",
-      "endpoints": ["https://github.com/NingZiXi/mason/releases/latest/download/latest.json"],
-      "windows": { "installMode": "passive" }
-    }
+    "shortDescription": "Through-hole soldering fixture generator",
+    "longDescription": "Turn a PCB 3D STEP model into a 3D-printable through-hole soldering fixture: tight pockets for THT parts, merged pockets for neighbouring SMD parts."
   }
 }

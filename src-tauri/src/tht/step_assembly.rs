@@ -1,0 +1,342 @@
+//! Assembly placement for STEP files.
+//!
+//! A PCB export is an assembly: every component's geometry is stored in its own
+//! coordinate system and placed by NEXT_ASSEMBLY_USAGE_OCCURRENCE +
+//! REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION pairs. Reading the solids
+//! without those placements puts every part at the origin, so this walks the
+//! occurrence tree and composes the transforms.
+
+use super::step::*;
+use std::collections::{HashMap, HashSet};
+
+pub type Mat4 = [[f64; 4]; 4];
+
+fn identity() -> Mat4 {
+    let mut m = [[0.0; 4]; 4];
+    for (i, row) in m.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    m
+}
+
+fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
+    let mut out = [[0.0; 4]; 4];
+    for (i, row) in out.iter_mut().enumerate() {
+        for (j, cell) in row.iter_mut().enumerate() {
+            let mut s = 0.0;
+            for k in 0..4 {
+                s += a[i][k] * b[k][j];
+            }
+            *cell = s;
+        }
+    }
+    out
+}
+
+/// Inverse of a rigid transform (rotation + translation).
+fn inv_rigid(m: &Mat4) -> Mat4 {
+    let mut out = identity();
+    for i in 0..3 {
+        for j in 0..3 {
+            out[i][j] = m[j][i];
+        }
+    }
+    for i in 0..3 {
+        let mut t = 0.0;
+        for j in 0..3 {
+            t -= out[i][j] * m[j][3];
+        }
+        out[i][3] = t;
+    }
+    out
+}
+
+fn apply(m: &Mat4, p: [f64; 3]) -> [f64; 3] {
+    [
+        m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3],
+        m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3],
+        m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3],
+    ]
+}
+
+fn frame(doc: &StepDoc, placement: u32) -> Option<Mat4> {
+    let (origin, axis, refd) = doc.placement(placement)?;
+    let n = StepDoc::normalize(axis);
+    let u = StepDoc::normalize(refd);
+    let v = StepDoc::normalize(StepDoc::cross(n, u));
+    Some([
+        [u[0], v[0], n[0], origin[0]],
+        [u[1], v[1], n[1], origin[1]],
+        [u[2], v[2], n[2], origin[2]],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+}
+
+/// MANIFOLD_SOLID_BREPs reachable from a shape representation.
+fn solids_in(doc: &StepDoc, rep: u32) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut seen = vec![false; doc.ents.len()];
+    let mut stack = vec![rep];
+    if let Some(e) = doc.ent(rep) {
+        let _ = e;
+    }
+    seen[rep as usize] = true;
+    while let Some(cur) = stack.pop() {
+        let Some(e) = doc.ent(cur) else { continue };
+        if e.kw == KW_MANIFOLD_SOLID_BREP {
+            out.push(cur);
+        }
+        for &r in doc.ent_refs(e) {
+            if (r as usize) < seen.len() && !seen[r as usize] {
+                seen[r as usize] = true;
+                stack.push(r);
+            }
+        }
+    }
+    out
+}
+
+/// Bounds of one solid in its own coordinates (vertices + circle extents).
+fn solid_bounds(doc: &StepDoc, id: u32) -> SolidBox {
+    let mut bb = SolidBox::empty();
+    let mut seen = vec![false; doc.ents.len()];
+    let mut stack = vec![id];
+    seen[id as usize] = true;
+    while let Some(cur) = stack.pop() {
+        let Some(e) = doc.ent(cur) else { continue };
+        match e.kw {
+            KW_VERTEX_POINT => {
+                if let Some(&v) = doc.ent_refs(e).first() {
+                    if let Some(p) = doc.point(v) {
+                        bb.expand_point(p);
+                    }
+                }
+            }
+            KW_CIRCLE => {
+                let r = doc.ent_refs(e);
+                let n = doc.ent_nums(e);
+                if let (Some(&pl), Some(&radius)) = (r.first(), n.first()) {
+                    if let Some((origin, axis, refd)) = doc.placement(pl) {
+                        let u = StepDoc::normalize(refd);
+                        let v = StepDoc::normalize(StepDoc::cross(StepDoc::normalize(axis), u));
+                        let ex = radius * (u[0].abs() + v[0].abs());
+                        let ey = radius * (u[1].abs() + v[1].abs());
+                        let ez = radius * (u[2].abs() + v[2].abs());
+                        bb.expand_point([origin[0] - ex, origin[1] - ey, origin[2] - ez]);
+                        bb.expand_point([origin[0] + ex, origin[1] + ey, origin[2] + ez]);
+                    }
+                }
+            }
+            KW_SPHERICAL_SURFACE | KW_TOROIDAL_SURFACE => {
+                let r = doc.ent_refs(e);
+                let n = doc.ent_nums(e);
+                if let (Some(&pl), Some(&radius)) = (r.first(), n.first()) {
+                    if let Some((origin, _, _)) = doc.placement(pl) {
+                        let rr = radius.abs();
+                        bb.expand_point([origin[0] - rr, origin[1] - rr, origin[2] - rr]);
+                        bb.expand_point([origin[0] + rr, origin[1] + rr, origin[2] + rr]);
+                    }
+                }
+            }
+            _ => {}
+        }
+        for &r in doc.ent_refs(e) {
+            if (r as usize) < seen.len() && !seen[r as usize] {
+                seen[r as usize] = true;
+                stack.push(r);
+            }
+        }
+    }
+    bb
+}
+
+struct Occurrence {
+    parent: u32,
+    child: u32,
+    /// Child coordinates -> parent coordinates.
+    xform: Mat4,
+}
+
+/// Every closed solid of the file, placed where the assembly puts it.
+pub fn world_solids(doc: &StepDoc) -> (Vec<SolidBox>, Vec<String>) {
+    let n = doc.ents.len() as u32;
+    let mut notes = Vec::new();
+
+    // 1. product definition -> shape representation.
+    let mut rep_of_pd: HashMap<u32, u32> = HashMap::new();
+    for id in 0..n {
+        let Some(e) = doc.ent(id) else { continue };
+        if e.kw != KW_SHAPE_DEFINITION_REPRESENTATION {
+            continue;
+        }
+        let r = doc.ent_refs(e);
+        if r.len() < 2 {
+            continue;
+        }
+        let Some(pds) = doc.ent(r[0]) else { continue };
+        if pds.kw != KW_PRODUCT_DEFINITION_SHAPE {
+            continue;
+        }
+        let pr = doc.ent_refs(pds);
+        if pr.is_empty() {
+            continue;
+        }
+        rep_of_pd.entry(pr[0]).or_insert(r[1]);
+    }
+
+    // 2. occurrence id -> (rep1, rep2, item1, item2).
+    let mut rels: HashMap<u32, (u32, u32, u32, u32)> = HashMap::new();
+    for id in 0..n {
+        let Some(e) = doc.ent(id) else { continue };
+        if e.kw != KW_CONTEXT_DEPENDENT_SHAPE_REPRESENTATION {
+            continue;
+        }
+        let r = doc.ent_refs(e);
+        if r.len() < 2 {
+            continue;
+        }
+        let Some(pds) = doc.ent(r[1]) else { continue };
+        if pds.kw != KW_PRODUCT_DEFINITION_SHAPE {
+            continue;
+        }
+        let pr = doc.ent_refs(pds);
+        if pr.is_empty() {
+            continue;
+        }
+        let occurrence = pr[0];
+        let Some(relation) = doc.ent(r[0]) else { continue };
+        let rr = doc.ent_refs(relation);
+        if rr.len() < 3 {
+            continue;
+        }
+        let mut operator = None;
+        for &candidate in rr {
+            if let Some(ce) = doc.ent(candidate) {
+                if ce.kw == KW_ITEM_DEFINED_TRANSFORMATION {
+                    operator = Some(candidate);
+                    break;
+                }
+            }
+        }
+        let Some(op) = operator else { continue };
+        let Some(ope) = doc.ent(op) else { continue };
+        let or = doc.ent_refs(ope);
+        if or.len() < 2 {
+            continue;
+        }
+        rels.insert(occurrence, (rr[0], rr[1], or[0], or[1]));
+    }
+
+    // 3. occurrences.
+    let mut occs: Vec<Occurrence> = Vec::new();
+    for id in 0..n {
+        let Some(e) = doc.ent(id) else { continue };
+        if e.kw != KW_NEXT_ASSEMBLY_USAGE_OCCURRENCE {
+            continue;
+        }
+        let r = doc.ent_refs(e);
+        if r.len() < 2 {
+            continue;
+        }
+        let (parent, child) = (r[0], r[1]);
+        let Some(&(rep1, rep2, t1, t2)) = rels.get(&id) else {
+            continue;
+        };
+        let (Some(a1), Some(a2)) = (frame(doc, t1), frame(doc, t2)) else {
+            continue;
+        };
+        let forward = rep_of_pd.get(&child).map_or(true, |rep| *rep == rep1);
+        let xform = if forward {
+            mul(&a2, &inv_rigid(&a1))
+        } else {
+            mul(&a1, &inv_rigid(&a2))
+        };
+        let _ = rep2;
+        occs.push(Occurrence {
+            parent,
+            child,
+            xform,
+        });
+    }
+
+    if occs.is_empty() {
+        return (Vec::new(), vec!["no assembly occurrences found".into()]);
+    }
+    notes.push(format!("assembly: {} placements", occs.len()));
+
+    // 4. Emit each product's own solids (not the ones its children carry).
+    let mut root: Option<u32> = None;
+    let child_set: HashSet<u32> = occs.iter().map(|o| o.child).collect();
+    for o in &occs {
+        if !child_set.contains(&o.parent) {
+            root = Some(o.parent);
+            break;
+        }
+    }
+    let root = root.unwrap_or_else(|| rep_of_pd.keys().copied().next().unwrap_or(0));
+
+    // Which solids belong to each product directly.
+    let mut own: HashMap<u32, Vec<u32>> = HashMap::new();
+    for (&pd, &rep) in &rep_of_pd {
+        own.insert(pd, solids_in(doc, rep));
+    }
+    let children_of: HashMap<u32, Vec<u32>> = {
+        let mut m: HashMap<u32, Vec<u32>> = HashMap::new();
+        for o in &occs {
+            m.entry(o.parent).or_default().push(o.child);
+        }
+        m
+    };
+
+    let mut out: Vec<SolidBox> = Vec::new();
+    let mut emitted: HashSet<u32> = HashSet::new();
+    let mut stack: Vec<(u32, Mat4, usize)> = vec![(root, identity(), 0)];
+    while let Some((pd, world, depth)) = stack.pop() {
+        if depth > 64 {
+            notes.push("assembly tree deeper than 64; stopped".into());
+            break;
+        }
+        let children = children_of.get(&pd).cloned().unwrap_or_default();
+        let mut child_solids: HashSet<u32> = HashSet::new();
+        for c in &children {
+            if let Some(v) = own.get(c) {
+                child_solids.extend(v.iter().copied());
+            }
+        }
+        if let Some(v) = own.get(&pd) {
+            for &s in v {
+                if child_solids.contains(&s) || emitted.contains(&s) {
+                    continue;
+                }
+                emitted.insert(s);
+                let local = solid_bounds(doc, s);
+                if local.is_empty() {
+                    continue;
+                }
+                let mut placed = SolidBox::empty();
+                for i in 0..8 {
+                    let p = [
+                        if i & 1 == 0 { local.min[0] } else { local.max[0] },
+                        if i & 2 == 0 { local.min[1] } else { local.max[1] },
+                        if i & 4 == 0 { local.min[2] } else { local.max[2] },
+                    ];
+                    placed.expand_point(apply(&world, p));
+                }
+                out.push(placed);
+            }
+        }
+        for o in occs.iter().filter(|o| o.parent == pd) {
+            stack.push((o.child, mul(&world, &o.xform), depth + 1));
+        }
+    }
+
+    if std::env::var_os("JIGSMITH_DEBUG").is_some() {
+        eprintln!("rep_of_pd={} rels={} occs={} emitted={}", rep_of_pd.len(), rels.len(), occs.len(), out.len());
+        for (i, b) in out.iter().take(4).enumerate() {
+            eprintln!("  [{}] x {:.2}..{:.2} y {:.2}..{:.2} z {:.2}..{:.2}", i, b.min[0], b.max[0], b.min[1], b.max[1], b.min[2], b.max[2]);
+        }
+    }
+    (out, notes)
+}
+
+
