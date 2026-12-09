@@ -60,6 +60,7 @@ export interface FixtureStats {
   volume_mm3: number;
   mass_g: number;
   stl_path: string;
+  saved_path?: string;
   notes: string[];
 }
 
@@ -90,4 +91,5 @@ export function generateFixture(path: string, params: Params): Promise<FixtureSt
 export function saveFixture(path: string, target: string, params: Params): Promise<FixtureStats> {
   return invoke<FixtureStats>("save_fixture", { path, target, params });
 }
+
 

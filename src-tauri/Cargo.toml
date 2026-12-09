@@ -19,14 +19,15 @@ tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-truck-modeling = "0.6"
-truck-meshalgo = { version = "0.4", default-features = false, features = ["tessellation"] }
-truck-polymesh = "0.6"
+solidcore = { git = "https://github.com/tangency-labs/solidcore", rev = "b6e89bbb2dda722b326965d18612c846b8959a8b" }
+solidcore-tess = { git = "https://github.com/tangency-labs/solidcore", rev = "b6e89bbb2dda722b326965d18612c846b8959a8b" }
+solidcore-convert = { git = "https://github.com/tangency-labs/solidcore", rev = "b6e89bbb2dda722b326965d18612c846b8959a8b" }
 
 [profile.release]
 codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
 
 

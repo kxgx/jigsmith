@@ -115,7 +115,8 @@ pub fn cluster(rects: &[Rect], gap: f64, max_extent: f64) -> Vec<Vec<usize>> {
         }
         i
     }
-    let grown: Vec<Rect> = rects.iter().map(|r| r.grown(gap)).collect();
+    // gap is the edge-to-edge distance: each rectangle grows by half of it.
+    let grown: Vec<Rect> = rects.iter().map(|r| r.grown(gap * 0.5)).collect();
     let mut bounds: Vec<Rect> = rects.to_vec();
     for i in 0..n {
         for j in (i + 1)..n {
@@ -167,7 +168,7 @@ pub fn group_components(
         }
         let mut tht = *near < -0.25;
         if !tht {
-            let probe = rect.grown(-0.05);
+            let probe = rect.shrink(0.05);
             for hole in holes {
                 if hole[0] >= probe.x0
                     && hole[0] <= probe.x1
@@ -206,6 +207,14 @@ pub fn group_components(
 /// when the part runs through the board).
 pub fn design(board: Board, parts: &[(Rect, f64, f64)], holes: &[[f64; 2]], p: &Params) -> Design {
     let mut notes = Vec::new();
+    // Parts that sit entirely on the board's other face cannot be cut into a
+    // single-sided fixture; say so instead of dropping them silently.
+    let far_side = parts.iter().filter(|(_, far, _)| *far <= 0.0).count();
+    if far_side > 0 {
+        notes.push(format!(
+            "{far_side} 个元件在板的另一面（单面治具不开槽），需要双面治具请分两次生成"
+        ));
+    }
     let components = group_components(parts, holes, p.height_tol);
 
     let mut max_depth: f64 = board.thickness;
@@ -294,10 +303,19 @@ pub fn design(board: Board, parts: &[(Rect, f64, f64)], holes: &[[f64; 2]], p: &
     pockets.extend(tht_list);
 
     // 4. Plate thickness and the world Z of every pocket floor.
+    let min_t = board.thickness + max_depth + p.floor.max(1.0);
     let t = if p.thickness > 0.0 {
-        p.thickness
+        if p.thickness + 1e-6 < min_t {
+            notes.push(format!(
+                "板厚 {:.1} mm 不够（最高元件需要 {:.1} mm），已按 {:.1} mm 生成",
+                p.thickness, min_t, min_t
+            ));
+            min_t
+        } else {
+            p.thickness
+        }
     } else {
-        (board.thickness + max_depth + p.floor).ceil().max(8.0)
+        min_t.ceil().max(8.0)
     };
     let support = t - board.thickness;
     for pocket in pockets.iter_mut() {
@@ -410,6 +428,7 @@ mod tests {
         assert!(d.plate.pockets.len() >= 2);
     }
 }
+
 
 
 

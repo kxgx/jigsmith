@@ -1,13 +1,14 @@
-//! A slim parametric kernel for the one shape JigSmith builds: a plate with
-//! axis-aligned pockets.
+//! The fixture solid, built with solidcore — the B-rep kernel SolidCraft uses.
 //!
-//! Instead of a general B-rep and boolean engine (hundreds of megabytes of
-//! dependencies), a fixture is a *stepped plate*: the top surface is constant
-//! inside every rectangle of a rectilinear arrangement. Compressing the
-//! rectangle edges into a grid gives the exact solid, and the triangle mesh is
-//! written straight out — no boolean operations at all.
+//! The plate is a box; every pocket is a box cut out of it with solidcore's exact
+//! boolean difference. The finish is solidcore's mesher, welded so the STL is a
+//! single closed shell rather than a pile of coincident faces.
 
-use std::collections::BTreeSet;
+use solidcore::boolean::api_brep::boolean_difference;
+use solidcore::math::Point3;
+use solidcore::primitive::api_primitives as api;
+use solidcore::Kernel;
+use solidcore_tess::{mesh, MeshSpec};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Rect {
@@ -32,9 +33,25 @@ impl Rect {
     pub fn height(&self) -> f64 {
         self.y1 - self.y0
     }
-    /// A rectangle grown by `m` on every side.
     pub fn grown(&self, m: f64) -> Self {
         Self::new(self.x0 - m, self.y0 - m, self.x1 + m, self.y1 + m)
+    }
+    /// Inset every side; never inverted (a too-small rectangle keeps its centre).
+    pub fn shrink(&self, m: f64) -> Self {
+        let cx = (self.x0 + self.x1) * 0.5;
+        let cy = (self.y0 + self.y1) * 0.5;
+        Self::new(
+            self.x0 + m.min((self.x1 - self.x0) * 0.5),
+            self.y0 + m.min((self.y1 - self.y0) * 0.5),
+            self.x1 - m.min((self.x1 - self.x0) * 0.5),
+            self.y1 - m.min((self.y1 - self.y0) * 0.5),
+        )
+        .with_center(cx, cy)
+    }
+    fn with_center(self, cx: f64, cy: f64) -> Self {
+        let hw = (self.x1 - self.x0) * 0.5;
+        let hh = (self.y1 - self.y0) * 0.5;
+        Self { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh }
     }
     pub fn union(&self, other: &Rect) -> Self {
         Self {
@@ -57,51 +74,57 @@ pub struct Pocket {
     pub top: f64,
 }
 
+/// The fixture body: a plate of thickness `t` with pockets cut down from the
+/// top face. `w` runs along X, `d` along Y, the plate is centred on the origin
+/// and its bottom face is at Z = 0.
+#[derive(Clone, Debug)]
+pub struct Plate {
+    pub w: f64,
+    pub d: f64,
+    pub t: f64,
+    pub pockets: Vec<Pocket>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Mesh {
-    pub tris: Vec<[[f64; 3]; 3]>,
+    pub positions: Vec<[f64; 3]>,
+    pub triangles: Vec<[u32; 3]>,
 }
 
 impl Mesh {
-    fn tri(&mut self, a: [f64; 3], b: [f64; 3], c: [f64; 3]) {
-        // Skip degenerate triangles (zero area would only confuse slicers).
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let n = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        if n[0] * n[0] + n[1] * n[1] + n[2] * n[2] < 1e-12 {
-            return;
-        }
-        self.tris.push([a, b, c]);
+    pub fn triangle_points(&self) -> impl Iterator<Item = [[f64; 3]; 3]> + '_ {
+        self.triangles.iter().map(|t| {
+            [
+                self.positions[t[0] as usize],
+                self.positions[t[1] as usize],
+                self.positions[t[2] as usize],
+            ]
+        })
     }
-    fn quad(&mut self, a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) {
-        self.tri(a, b, c);
-        self.tri(a, c, d);
-    }
-    /// Signed volume (positive when the winding is outward).
+
+    /// Signed volume; positive when the triangles face outwards.
     pub fn volume(&self) -> f64 {
         let mut v = 0.0;
-        for t in &self.tris {
-            let [a, b, c] = *t;
+        for t in self.triangle_points() {
+            let [a, b, c] = t;
             v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
                 + a[2] * (b[0] * c[1] - b[1] * c[0]))
                 / 6.0;
         }
         v
     }
-    pub fn to_stl(&self, solid_name: &str) -> Vec<u8> {
-        let mut out = Vec::with_capacity(84 + self.tris.len() * 50);
+
+    /// Binary STL.
+    pub fn to_stl(&self, name: &str) -> Vec<u8> {
+        let mut out = Vec::with_capacity(84 + self.triangles.len() * 50);
         let mut header = [0u8; 80];
-        let name = solid_name.as_bytes();
-        let n = name.len().min(79);
-        header[..n].copy_from_slice(&name[..n]);
+        let bytes = name.as_bytes();
+        let n = bytes.len().min(79);
+        header[..n].copy_from_slice(&bytes[..n]);
         out.extend_from_slice(&header);
-        out.extend_from_slice(&(self.tris.len() as u32).to_le_bytes());
-        for t in &self.tris {
-            let [a, b, c] = *t;
+        out.extend_from_slice(&(self.triangles.len() as u32).to_le_bytes());
+        for t in self.triangle_points() {
+            let [a, b, c] = t;
             let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
             let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
             let mut nrm = [
@@ -127,172 +150,130 @@ impl Mesh {
     }
 }
 
-/// The fixture body: a plate of thickness `t` with pockets cut down from the
-/// top face. `w` runs along X, `d` along Y, the plate is centred on the origin
-/// and its bottom face is at Z = 0.
-#[derive(Clone, Debug)]
-pub struct Plate {
-    pub w: f64,
-    pub d: f64,
-    pub t: f64,
-    pub pockets: Vec<Pocket>,
-}
-
 pub struct Built {
     pub mesh: Mesh,
-    /// Bounding box of the mesh.
     pub size: [f64; 3],
+    /// Pockets the kernel could not cut (out of the plate, or a boolean failure).
+    pub skipped: usize,
+    pub notes: Vec<String>,
 }
 
-const EPS: f64 = 1e-7;
+fn box_of(k: &mut Kernel, x0: f64, y0: f64, z0: f64, dx: f64, dy: f64, dz: f64) -> Option<solidcore::Brep> {
+    api::create_box(k, Point3::new(x0, y0, z0), dx, dy, dz).ok()
+}
 
 pub fn build(plate: &Plate) -> Built {
     let hw = plate.w * 0.5;
     let hd = plate.d * 0.5;
+    let mut notes = Vec::new();
+    let mut k = Kernel::default();
 
-    // Clip pockets to the plate and drop empty ones.
-    let pockets: Vec<Pocket> = plate
-        .pockets
-        .iter()
-        .filter_map(|p| {
-            let r = Rect::new(
-                p.rect.x0.max(-hw),
-                p.rect.y0.max(-hd),
-                p.rect.x1.min(hw),
-                p.rect.y1.min(hd),
-            );
-            if r.width() > EPS && r.height() > EPS && p.top < plate.t - EPS {
-                Some(Pocket { rect: r, top: p.top })
-            } else {
-                None
-            }
-        })
-        .collect();
-
-    // Coordinate compression.
-    let mut xs: BTreeSet<i64> = BTreeSet::new();
-    let mut ys: BTreeSet<i64> = BTreeSet::new();
-    // f64 keys with 1e-6 mm quantisation: STEP coordinates are well below that.
-    let key = |v: f64| -> i64 { (v * 1e6).round() as i64 };
-    xs.insert(key(-hw));
-    xs.insert(key(hw));
-    ys.insert(key(-hd));
-    ys.insert(key(hd));
-    for p in &pockets {
-        xs.insert(key(p.rect.x0));
-        xs.insert(key(p.rect.x1));
-        ys.insert(key(p.rect.y0));
-        ys.insert(key(p.rect.y1));
-    }
-    let xv: Vec<f64> = xs.iter().map(|k| *k as f64 / 1e6).collect();
-    let yv: Vec<f64> = ys.iter().map(|k| *k as f64 / 1e6).collect();
-    let nx = xv.len().saturating_sub(1);
-    let ny = yv.len().saturating_sub(1);
-    if nx == 0 || ny == 0 {
+    let Some(body) = box_of(&mut k, -hw, -hd, 0.0, plate.w, plate.d, plate.t) else {
         return Built {
             mesh: Mesh::default(),
             size: [0.0, 0.0, 0.0],
+            skipped: 0,
+            notes: vec!["the kernel could not make the plate".into()],
         };
-    }
+    };
 
-    // Top height per cell.
-    let mut tops = vec![plate.t; nx * ny];
-    for p in &pockets {
-        let i0 = xv.partition_point(|v| *v < p.rect.x0 - EPS);
-        let i1 = xv.partition_point(|v| *v < p.rect.x1 - EPS);
-        let j0 = yv.partition_point(|v| *v < p.rect.y0 - EPS);
-        let j1 = yv.partition_point(|v| *v < p.rect.y1 - EPS);
-        for j in j0..j1.min(ny) {
-            for i in i0..i1.min(nx) {
-                let idx = j * nx + i;
-                if p.top < tops[idx] {
-                    tops[idx] = p.top;
-                }
+    let mut skipped = 0usize;
+    let mut body = Some(body);
+    for p in &plate.pockets {
+        // Clip to the plate and refuse anything degenerate: a pocket entirely
+        // outside must not turn into a mirrored sliver inside the plate.
+        let x0 = p.rect.x0.max(-hw);
+        let x1 = p.rect.x1.min(hw);
+        let y0 = p.rect.y0.max(-hd);
+        let y1 = p.rect.y1.min(hd);
+        let z0 = p.top.max(0.0);
+        let z1 = plate.t;
+        if x1 - x0 <= 1e-6 || y1 - y0 <= 1e-6 || z1 - z0 <= 1e-6 {
+            skipped += 1;
+            continue;
+        }
+        let Some(tool) = box_of(&mut k, x0, y0, z0, x1 - x0, y1 - y0, z1 - z0) else {
+            skipped += 1;
+            continue;
+        };
+        let Some(current) = body.take() else {
+            skipped += 1;
+            continue;
+        };
+        match boolean_difference(&mut k, current, tool) {
+            Ok(next) => body = Some(next),
+            Err(e) => {
+                skipped += 1;
+                notes.push(format!(
+                    "a pocket was refused by the kernel ({e}); the remaining pockets were not cut"
+                ));
+                break;
             }
         }
     }
+    let Some(mut body) = body else {
+        return Built {
+            mesh: Mesh::default(),
+            size: [plate.w, plate.d, plate.t],
+            skipped,
+            notes,
+        };
+    };
 
-    let mut mesh = Mesh::default();
-
-    // Top faces: greedily merge equal-height cells into rectangles.
-    let mut used = vec![false; nx * ny];
-    for j in 0..ny {
-        for i in 0..nx {
-            let idx = j * nx + i;
-            if used[idx] {
-                continue;
-            }
-            let h = tops[idx];
-            // Extend right while the height matches.
-            let mut i1 = i + 1;
-            while i1 < nx && !used[j * nx + i1] && (tops[j * nx + i1] - h).abs() < EPS {
-                i1 += 1;
-            }
-            // Extend down while the whole row range matches.
-            let mut j1 = j + 1;
-            'grow: while j1 < ny {
-                for ii in i..i1 {
-                    let k = j1 * nx + ii;
-                    if used[k] || (tops[k] - h).abs() >= EPS {
-                        break 'grow;
-                    }
-                }
-                j1 += 1;
-            }
-            for jj in j..j1 {
-                for ii in i..i1 {
-                    used[jj * nx + ii] = true;
-                }
-            }
-            let (xa, xb) = (xv[i], xv[i1]);
-            let (ya, yb) = (yv[j], yv[j1]);
-            let z = h;
-            mesh.quad([xa, ya, z], [xb, ya, z], [xb, yb, z], [xa, yb, z]);
+    let spec = MeshSpec {
+        chord: 0.01,
+        size: Some((hw.max(hd) * 0.2).max(0.5)),
+        min_angle: 25.0,
+    };
+    let record = match solidcore_convert::brep::to_record(&mut k, &mut body) {
+        Ok((record, _order)) => record,
+        Err(e) => {
+            notes.push(format!("the kernel could not export the body: {e}"));
+            return Built { mesh: Mesh::default(), size: [plate.w, plate.d, plate.t], skipped, notes };
         }
-    }
-
-    // Walls: every cell tells its lower neighbours (and the outside) about the step.
-    let z0 = 0.0;
-    for j in 0..ny {
-        for i in 0..nx {
-            let idx = j * nx + i;
-            let h = tops[idx];
-            let (xa, xb) = (xv[i], xv[i + 1]);
-            let (ya, yb) = (yv[j], yv[j + 1]);
-            // Left (towards -X): faces the neighbour at (i-1, j) or the outside.
-            let nh = if i > 0 { tops[j * nx + i - 1] } else { z0 };
-            if h > nh + EPS {
-                mesh.quad([xa, ya, nh], [xa, ya, h], [xa, yb, h], [xa, yb, nh]);
+    };
+    let welded = match mesh(&record, &spec, hw.max(hd), None) {
+        Ok((plan, _stats)) => match plan.welded() {
+            Ok((welded, refused)) => {
+                if !refused.is_empty() {
+                    notes.push(format!("{} faces could not be meshed", refused.len()));
+                }
+                welded
             }
-            // Right (towards +X).
-            let nh = if i + 1 < nx { tops[j * nx + i + 1] } else { z0 };
-            if h > nh + EPS {
-                mesh.quad([xb, yb, nh], [xb, yb, h], [xb, ya, h], [xb, ya, nh]);
+            Err(e) => {
+                notes.push(format!("the mesh could not be welded: {e}"));
+                return Built {
+                    mesh: Mesh::default(),
+                    size: [plate.w, plate.d, plate.t],
+                    skipped,
+                    notes,
+                };
             }
-            // Front (towards -Y).
-            let nh = if j > 0 { tops[(j - 1) * nx + i] } else { z0 };
-            if h > nh + EPS {
-                mesh.quad([xb, ya, nh], [xb, ya, h], [xa, ya, h], [xa, ya, nh]);
-            }
-            // Back (towards +Y).
-            let nh = if j + 1 < ny { tops[(j + 1) * nx + i] } else { z0 };
-            if h > nh + EPS {
-                mesh.quad([xa, yb, nh], [xa, yb, h], [xb, yb, h], [xb, yb, nh]);
-            }
+        },
+        Err(e) => {
+            notes.push(format!("the kernel could not mesh the body: {e}"));
+            return Built {
+                mesh: Mesh::default(),
+                size: [plate.w, plate.d, plate.t],
+                skipped,
+                notes,
+            };
         }
-    }
+    };
 
-    // Bottom face.
-    mesh.quad(
-        [-hw, -hd, z0],
-        [-hw, hd, z0],
-        [hw, hd, z0],
-        [hw, -hd, z0],
-    );
-
+    let positions: Vec<[f64; 3]> = welded
+        .positions
+        .iter()
+        .map(|p| [p.x, p.y, p.z])
+        .collect();
     Built {
-        mesh,
+        mesh: Mesh {
+            positions,
+            triangles: welded.triangles,
+        },
         size: [plate.w, plate.d, plate.t],
+        skipped,
+        notes,
     }
 }
 
@@ -300,60 +281,56 @@ pub fn build(plate: &Plate) -> Built {
 mod tests {
     use super::*;
 
-    fn closed_area(mesh: &Mesh) -> f64 {
-        // Total area of every triangle: a sanity number for the tests.
-        mesh.tris
-            .iter()
-            .map(|t| {
-                let u = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]];
-                let v = [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]];
-                let n = [
-                    u[1] * v[2] - u[2] * v[1],
-                    u[2] * v[0] - u[0] * v[2],
-                    u[0] * v[1] - u[1] * v[0],
-                ];
-                0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
-            })
-            .sum()
+    fn plate(w: f64, d: f64, t: f64, pockets: Vec<Pocket>) -> Plate {
+        Plate { w, d, t, pockets }
     }
 
     #[test]
     fn plate_without_pockets_is_a_box() {
-        let built = build(&Plate {
-            w: 10.0,
-            d: 8.0,
-            t: 5.0,
-            pockets: vec![],
-        });
+        let built = build(&plate(10.0, 8.0, 5.0, vec![]));
+        assert_eq!(built.skipped, 0);
         let v = built.mesh.volume();
-        assert!((v - 400.0).abs() < 1e-6, "volume {v}");
-        // 2 top, 2 bottom, 4 sides of two triangles each.
-        assert_eq!(built.mesh.tris.len(), 12);
+        assert!((v - 400.0).abs() < 1e-3, "volume {v}");
     }
 
     #[test]
     fn pocket_removes_its_volume() {
-        let built = build(&Plate {
-            w: 10.0,
-            d: 8.0,
-            t: 5.0,
-            pockets: vec![Pocket {
+        let built = build(&plate(
+            10.0,
+            8.0,
+            5.0,
+            vec![Pocket {
                 rect: Rect::new(-1.0, -1.0, 1.0, 1.0),
                 top: 3.0,
             }],
-        });
+        ));
         let v = built.mesh.volume();
-        assert!((v - (400.0 - 4.0 * 2.0)).abs() < 1e-6, "volume {v}");
-        assert!(closed_area(&built.mesh) > 0.0);
+        assert!((v - 392.0).abs() < 1e-3, "volume {v}");
+    }
+
+    #[test]
+    fn a_pocket_outside_the_plate_is_skipped() {
+        let built = build(&plate(
+            10.0,
+            8.0,
+            5.0,
+            vec![Pocket {
+                rect: Rect::new(6.0, -1.0, 8.0, 1.0),
+                top: 3.0,
+            }],
+        ));
+        assert_eq!(built.skipped, 1);
+        let v = built.mesh.volume();
+        assert!((v - 400.0).abs() < 1e-3, "volume {v}");
     }
 
     #[test]
     fn overlapping_pockets_take_the_deeper_one() {
-        let built = build(&Plate {
-            w: 10.0,
-            d: 8.0,
-            t: 5.0,
-            pockets: vec![
+        let built = build(&plate(
+            10.0,
+            8.0,
+            5.0,
+            vec![
                 Pocket {
                     rect: Rect::new(-2.0, -2.0, 2.0, 2.0),
                     top: 4.0,
@@ -363,11 +340,44 @@ mod tests {
                     top: 2.0,
                 },
             ],
-        });
+        ));
         let v = built.mesh.volume();
-        // 16 mm² at 1 deep, 4 mm² at 3 deep.
-        assert!((v - (400.0 - 16.0 - 4.0 * 3.0 + 4.0)).abs() < 1e-6, "volume {v}");
+        // 16 mm² at 1 mm deep, of which 4 mm² is 3 mm deep instead.
+        assert!((v - (400.0 - 12.0 - 12.0)).abs() < 1e-3, "volume {v}");
+    }
+
+    #[test]
+    fn the_mesh_is_a_closed_shell() {
+        let built = build(&plate(20.0, 12.0, 6.0, vec![Pocket {
+            rect: Rect::new(-3.0, -2.0, 3.0, 2.0),
+            top: 4.0,
+        }]));
+        // Every undirected edge must be shared by exactly two triangles.
+        let mut edges: std::collections::HashMap<([i32; 3], [i32; 3]), i32> =
+            std::collections::HashMap::new();
+        let key = |p: [f64; 3]| {
+            [
+                (p[0] * 1e5).round() as i32,
+                (p[1] * 1e5).round() as i32,
+                (p[2] * 1e5).round() as i32,
+            ]
+        };
+        for t in &built.mesh.triangles {
+            for i in 0..3 {
+                let a = key(built.mesh.positions[t[i] as usize]);
+                let b = key(built.mesh.positions[t[(i + 1) % 3] as usize]);
+                let e = if a < b { (a, b) } else { (b, a) };
+                *edges.entry(e).or_insert(0) += 1;
+            }
+        }
+        let open = edges.values().filter(|c| **c != 2).count();
+        assert_eq!(open, 0, "{open} edges are not shared by exactly two triangles");
     }
 }
+
+
+
+
+
 
 

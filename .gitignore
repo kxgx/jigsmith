@@ -62,3 +62,4 @@ dist/
 .tmp/
 .wv2/
 src-tauri/target/
+vendor/

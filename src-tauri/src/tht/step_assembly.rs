@@ -84,6 +84,9 @@ fn frame(doc: &StepDoc, placement: u32) -> Option<Mat4> {
 fn solids_in(doc: &StepDoc, rep: u32) -> Vec<u32> {
     let mut out = Vec::new();
     let mut seen = vec![false; doc.ents.len()];
+    if (rep as usize) >= seen.len() {
+        return out;
+    }
     let mut stack = vec![rep];
     if let Some(e) = doc.ent(rep) {
         let _ = e;
@@ -346,6 +349,7 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
     }
     (out, notes)
 }
+
 
 
 

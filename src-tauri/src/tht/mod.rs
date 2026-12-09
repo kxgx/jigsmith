@@ -26,45 +26,58 @@ struct Parsed {
 }
 
 impl Engine {
-    fn load(&self, path: &str) -> Result<(), String> {
+    /// Parse `path` (if the cache does not already hold it) and run `f` on the
+    /// result with the cache locked. The lock is held for the whole operation:
+    /// generation takes well under a second, and serialising the commands is
+    /// what keeps a "generate A while analysing B" from silently using B's
+    /// geometry for A.
+    fn with_parsed<T>(
+        &self,
+        path: &str,
+        f: impl FnOnce(&Parsed) -> Result<T, String>,
+    ) -> Result<T, String> {
         let meta = std::fs::metadata(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+        // Modified time in nanoseconds, folded with the file size: a file edited
+        // twice within the same second still invalidates the cache.
         let mtime = meta
             .modified()
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let mut guard = self.cache.lock().unwrap();
-        if let Some((cached, cached_mtime, _)) = guard.as_ref() {
-            if cached == path && *cached_mtime == mtime {
-                return Ok(());
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0)
+            ^ meta.len().wrapping_mul(1_000_003);
+        let mut guard = self
+            .cache
+            .lock()
+            .map_err(|_| "the STEP cache is poisoned; restart JigSmith".to_string())?;
+        let fresh = match guard.as_ref() {
+            Some((cached, cached_mtime, _)) => cached == path && *cached_mtime == mtime,
+            None => false,
+        };
+        if !fresh {
+            let (doc, mut notes) = step::parse_file(path)?;
+            let (mut solids, more) = step_assembly::world_solids(&doc);
+            if solids.is_empty() {
+                let (flat, flat_notes) = doc.solids();
+                solids = flat
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, bounds)| PlacedSolid {
+                        bounds,
+                        component: i as u32,
+                    })
+                    .collect();
+                notes.extend(flat_notes);
             }
+            notes.extend(more);
+            if solids.len() < 2 {
+                return Err(format!(
+                    "found only {} closed solid(s) in {path}; export the board's 3D model (STEP) with components",
+                    solids.len()
+                ));
+            }
+            *guard = Some((path.to_string(), mtime, Parsed { doc, solids, notes }));
         }
-        let (doc, mut notes) = step::parse_file(path)?;
-        let (mut solids, more) = step_assembly::world_solids(&doc);
-        if solids.is_empty() {
-            let (flat, flat_notes) = doc.solids();
-            solids = flat
-                .into_iter()
-                .enumerate()
-                .map(|(i, bounds)| PlacedSolid { bounds, component: i as u32 } )
-                .collect();
-            notes.extend(flat_notes);
-        }
-        notes.extend(more);
-        if solids.len() < 2 {
-            return Err(format!(
-                "found only {} closed solid(s) in {path}; export the board's 3D model (STEP) with components",
-                solids.len()
-            ));
-        }
-        *guard = Some((path.to_string(), mtime, Parsed { doc, solids, notes }));
-        Ok(())
-    }
-
-    fn with_parsed<T>(&self, path: &str, f: impl FnOnce(&Parsed) -> Result<T, String>) -> Result<T, String> {
-        self.load(path)?;
-        let guard = self.cache.lock().unwrap();
         let (_, _, parsed) = guard.as_ref().ok_or("STEP cache is empty")?;
         f(parsed)
     }
@@ -260,7 +273,11 @@ pub struct FixtureStats {
     pub triangles: usize,
     pub volume_mm3: f64,
     pub mass_g: f64,
+    /// Preview STL, always inside the app cache (the asset protocol's scope).
     pub stl_path: String,
+    /// Where the last export went, when the last call was `save_fixture`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved_path: Option<String>,
     pub notes: Vec<String>,
 }
 
@@ -361,10 +378,11 @@ fn build_design(parsed: &Parsed, params: &ParamsDto) -> Result<(recipe::Design, 
         smd_pockets: design.smd_pockets,
         tht_pockets: design.tht_pockets,
         holes: design.holes,
-        triangles: built.mesh.tris.len(),
+        triangles: built.mesh.triangles.len(),
         volume_mm3: built.mesh.volume().abs(),
         mass_g: built.mesh.volume().abs() * 1.24 / 1000.0,
         stl_path: String::new(),
+        saved_path: None,
         notes,
     };
     Ok((design, stats))
@@ -398,7 +416,7 @@ pub fn design_from_step(
 pub fn save_design_stl(design: &recipe::Design, out: &str) -> Result<usize, String> {
     let built = kernel::build(&design.plate);
     write_stl(&built.mesh, &PathBuf::from(out))?;
-    Ok(built.mesh.tris.len())
+    Ok(built.mesh.triangles.len())
 }
 fn write_stl(mesh: &kernel::Mesh, path: &PathBuf) -> Result<(), String> {
     if let Some(dir) = path.parent() {
@@ -467,6 +485,7 @@ pub async fn generate_fixture(
 
 #[tauri::command]
 pub async fn save_fixture(
+    app: tauri::AppHandle,
     engine: tauri::State<'_, Engine>,
     path: String,
     target: String,
@@ -474,10 +493,19 @@ pub async fn save_fixture(
 ) -> Result<FixtureStats, String> {
     let (design, mut stats) = engine.with_parsed(&path, |parsed| build_design(parsed, &params))?;
     let built = kernel::build(&design.plate);
-    let target = PathBuf::from(target);
-    write_stl(&built.mesh, &target)?;
-    stats.stl_path = target.to_string_lossy().to_string();
-    if !target
+    let target_path = PathBuf::from(&target);
+    write_stl(&built.mesh, &target_path)?;
+    // Keep the preview where the asset protocol may read it: exporting must not
+    // point the viewer at a folder outside its scope.
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("no cache directory: {e}"))?;
+    let preview = dir.join("jigsmith-preview.stl");
+    write_stl(&built.mesh, &preview)?;
+    stats.stl_path = preview.to_string_lossy().to_string();
+    stats.saved_path = Some(target.clone());
+    if !target_path
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase() == "stl")
         .unwrap_or(false)
@@ -546,6 +574,7 @@ pub fn report(path: &str) -> Result<StepReport, String> {
         notes,
     })
 }
+
 
 
 
