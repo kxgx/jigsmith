@@ -9,6 +9,7 @@
 
 [🐛 反馈问题](https://github.com/kxgx/jigsmith/issues) · [📝 更新日志](https://github.com/kxgx/jigsmith/releases) · [📄 许可证](./LICENSE)
 
+[![CI](https://github.com/kxgx/jigsmith/actions/workflows/ci.yml/badge.svg)](https://github.com/kxgx/jigsmith/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3E7D62.svg)](./LICENSE)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8DB.svg)](https://tauri.app)
 [![Vue 3](https://img.shields.io/badge/Vue-3-42b883.svg)](https://vuejs.org)
@@ -232,6 +233,7 @@ A：当前是单面治具：只处理朝下的那一面，另一面的元件会�
 如果这个工具帮你省了几个小时，欢迎给个 ⭐
 
 </div>
+
 
 
 

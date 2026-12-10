@@ -1,0 +1,8 @@
+# 默认负责人：改动这些路径需要维护者 review。
+# 仓库设置里再配合 ruleset 保护 master 与 v* tag（见 SECURITY.md）。
+
+/.github/            @kxgx
+/src-tauri/          @kxgx
+/package.json        @kxgx
+/package-lock.json   @kxgx
+/README.md           @kxgx
