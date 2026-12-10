@@ -65,6 +65,7 @@ impl Engine {
                     .map(|(i, bounds)| PlacedSolid {
                         bounds,
                         component: i as u32,
+                        world: identity_mat(),
                     })
                     .collect();
                 notes.extend(flat_notes);
@@ -87,6 +88,30 @@ impl Engine {
 // Board frame
 // ---------------------------------------------------------------------------
 
+/// A human-readable warning when several solids could be the board.
+fn board_note(parsed: &Parsed, chosen: usize) -> Option<String> {
+    let candidates = board_candidates(&parsed.solids);
+    if candidates.len() <= 1 {
+        return None;
+    }
+    // Rank by footprint area, the same rule detect_board uses, so "the 1st" means
+    // "the biggest candidate" rather than "the lowest solid index".
+    let mut by_area: Vec<(usize, f64)> = candidates
+        .iter()
+        .map(|i| {
+            let size = parsed.solids[*i].bounds.size();
+            (*i, size[0] * size[1])
+        })
+        .collect();
+    by_area.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let rank = by_area.iter().position(|(i, _)| *i == chosen)? + 1;
+    Some(format!(
+        "有 {} 个又薄又大的实体，按面积把第 {} 大的当成了板体；如果选错了，请先裁掉干扰实体再导入",
+        candidates.len(),
+        rank
+    ))
+}
+
 fn detect_board(solids: &[PlacedSolid]) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
     for (i, s) in solids.iter().enumerate() {
@@ -95,11 +120,27 @@ fn detect_board(solids: &[PlacedSolid]) -> Option<usize> {
             continue;
         }
         let area = size[0] * size[1];
-        if best.map_or(true, |(_, a)| area > a) {
+        if best.is_none_or(|(_, a)| area > a) {
             best = Some((i, area));
         }
     }
     best.map(|(i, _)| i)
+}
+
+/// Thin, board-sized solids that could plausibly be the board. When more than
+/// one qualifies, the biggest wins but the others are worth mentioning: a large
+/// shield can out-measure the real board and there is no manual override yet.
+fn board_candidates(solids: &[PlacedSolid]) -> Vec<usize> {
+    solids
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            let size = s.bounds.size();
+            let area = size[0] * size[1];
+            size[2] > 0.4 && size[2] <= 5.0 && area > 25.0
+        })
+        .map(|(i, _)| i)
+        .collect()
 }
 
 struct Frame {
@@ -111,10 +152,18 @@ struct Frame {
 }
 
 impl Frame {
-    fn new(board: &SolidBox, components: &[SolidBox]) -> Self {
+    /// `side`: `None` decides from the solids (majority above the board's top),
+    /// `Some(true)` always flips (components on +Z), `Some(false)` never does.
+    fn new(board: &SolidBox, components: &[SolidBox], side: Option<bool>) -> Self {
         let mut above = 0usize;
         let mut below = 0usize;
         for s in components {
+            // Skip wafer-thin geometry (silk, paste, pads): it used to outvote
+            // the real parts and flip the whole fixture onto the wrong face.
+            let size = s.size();
+            if size[2] < 0.12 || size[0] * size[1] < 0.2 {
+                continue;
+            }
             let c = s.center()[2];
             if c > board.max[2] {
                 above += 1;
@@ -122,10 +171,11 @@ impl Frame {
                 below += 1;
             }
         }
+        let flip = side.unwrap_or(above >= below);
         Self {
             cx: (board.min[0] + board.max[0]) * 0.5,
             cy: (board.min[1] + board.max[1]) * 0.5,
-            flip: above >= below,
+            flip,
             board_min_z: board.min[2],
             board_max_z: board.max[2],
         }
@@ -181,6 +231,8 @@ pub struct ParamsDto {
     pub floor: f64,
     pub thickness: f64,
     pub notch: bool,
+    /// "auto" (default) decides from the model; "top"/"bottom" force the face.
+    pub component_side: Option<String>,
 }
 
 impl Default for ParamsDto {
@@ -200,6 +252,7 @@ impl Default for ParamsDto {
             floor: p.floor,
             thickness: p.thickness,
             notch: p.notch,
+            component_side: None,
         }
     }
 }
@@ -207,26 +260,28 @@ impl Default for ParamsDto {
 impl ParamsDto {
     fn to_recipe(&self) -> recipe::Params {
         recipe::Params {
-            well_clearance: self.well_clearance.max(0.05),
-            smd_clearance: self.smd_clearance.max(0.0),
-            tht_clearance: self.tht_clearance.max(0.0),
-            depth_clearance: self.depth_clearance.max(0.0),
+            well_clearance: self.well_clearance.clamp(0.05, 5.0),
+            smd_clearance: self.smd_clearance.clamp(0.0, 5.0),
+            tht_clearance: self.tht_clearance.clamp(0.0, 5.0),
+            depth_clearance: self.depth_clearance.clamp(0.0, 20.0),
             depth_step: if self.depth_step > 0.0 {
-                self.depth_step
+                self.depth_step.min(20.0)
             } else {
                 0.01
             },
-            merge_gap: self.merge_gap.max(0.0),
+            merge_gap: self.merge_gap.clamp(0.0, 20.0),
             merge_extent: if self.merge_extent <= 0.0 {
                 0.0
             } else {
-                self.merge_extent.max(2.0)
+                self.merge_extent.clamp(2.0, 500.0)
             },
             smd_single_level: self.smd_single_level,
-            height_tol: self.height_tol.max(0.01),
-            rim: self.rim.max(2.0),
-            floor: self.floor.max(1.0),
-            thickness: self.thickness.max(0.0),
+            height_tol: self.height_tol.clamp(0.01, 5.0),
+            // Upper bounds keep a hostile or fat-fingered value from asking the
+            // kernel for a table-sized plate.
+            rim: self.rim.clamp(2.0, 100.0),
+            floor: self.floor.clamp(1.0, 50.0),
+            thickness: self.thickness.clamp(0.0, 200.0),
             notch: self.notch,
             notch_width: 10.0,
             notch_depth: 3.0,
@@ -297,29 +352,150 @@ pub struct FixtureStats {
 // Commands
 // ---------------------------------------------------------------------------
 
-fn board_and_parts(parsed: &Parsed) -> Result<(usize, Frame, Vec<usize>), String> {
+/// Identity transform for solids that were never placed by an assembly.
+fn identity_mat() -> step_assembly::Mat4 {
+    let mut m = [[0.0f64; 4]; 4];
+    for (i, row) in m.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    m
+}
+
+/// Network shares, device paths and DOS device names are never where a user
+/// means to read a board from or write a fixture to, and a `\\server\share`
+/// write can spray credentials at whatever answers.
+fn reject_odd_path(raw: &str) -> Result<(), String> {
+    if raw.starts_with("\\\\") || raw.starts_with("//") {
+        return Err("不支持网络路径或设备路径".into());
+    }
+    if let Some(stem) = PathBuf::from(raw).file_stem() {
+        let name = stem.to_string_lossy().to_ascii_uppercase();
+        let reserved = ["CON", "PRN", "AUX", "NUL"];
+        let numbered = ["COM", "LPT"]
+            .iter()
+            .any(|p| name.starts_with(p) && name.len() == 4 && name.as_bytes()[3].is_ascii_digit());
+        if reserved.contains(&name.as_str()) || numbered {
+            return Err("文件名是 Windows 保留设备名".into());
+        }
+    }
+    Ok(())
+}
+
+/// A STEP path the UI handed us: absolute, the right extension, no traversal.
+fn check_step_path(path: &str) -> Result<(), String> {
+    reject_odd_path(path)?;
+    let p = PathBuf::from(path);
+    if !p.is_absolute() {
+        return Err("请提供 STEP 文件的绝对路径".into());
+    }
+    if p.components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("路径里不允许出现 ..".into());
+    }
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext != "step" && ext != "stp" {
+        return Err("只支持 .step / .stp 文件".into());
+    }
+    Ok(())
+}
+
+/// Where the user asked to save: absolute, an existing folder, `.stl` only.
+fn check_target(target: &str) -> Result<PathBuf, String> {
+    reject_odd_path(target)?;
+    let p = PathBuf::from(target);
+    if !p.is_absolute() {
+        return Err("请提供保存位置的绝对路径".into());
+    }
+    if p.components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("保存路径里不允许出现 ..".into());
+    }
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext != "stl" {
+        return Err("只能导出 .stl 文件".into());
+    }
+    let parent = p.parent().ok_or("保存路径没有目录部分")?;
+    if !parent.is_dir() {
+        return Err(format!("保存目录不存在：{}", parent.display()));
+    }
+    Ok(p)
+}
+
+fn board_and_parts(
+    parsed: &Parsed,
+    side: Option<bool>,
+) -> Result<(usize, Frame, Vec<usize>), String> {
     let idx = detect_board(&parsed.solids).ok_or("没有找到板体：这个 STEP 里没有又薄又大的实体")?;
     let board = parsed.solids[idx].bounds;
     let others: Vec<usize> = (0..parsed.solids.len()).filter(|i| *i != idx).collect();
     let comps: Vec<SolidBox> = others.iter().map(|i| parsed.solids[*i].bounds).collect();
-    let frame = Frame::new(&board, &comps);
+    let frame = Frame::new(&board, &comps, side);
     Ok((idx, frame, others))
 }
 
+/// `"auto"` / `"top"` / `"bottom"` → the frame's side override.
+fn side_override(value: Option<&str>) -> Option<bool> {
+    match value.unwrap_or("auto").to_ascii_lowercase().as_str() {
+        "top" => Some(true),
+        "bottom" => Some(false),
+        _ => None,
+    }
+}
+
 fn holes_for(parsed: &Parsed, board_idx: usize, frame: &Frame) -> Vec<[f64; 2]> {
-    let board = parsed.solids[board_idx].bounds;
+    let placed = parsed.solids[board_idx];
+    let board = placed.bounds;
+    // The board's own occurrence may translate or rotate it: cylinders live in
+    // the board's local space, so look them up there and map them to world.
+    let inv = step_assembly::inv_rigid(&placed.world);
+    let mut local = SolidBox::empty();
+    for i in 0..8 {
+        let p = [
+            if i & 1 == 0 {
+                board.min[0]
+            } else {
+                board.max[0]
+            },
+            if i & 2 == 0 {
+                board.min[1]
+            } else {
+                board.max[1]
+            },
+            if i & 4 == 0 {
+                board.min[2]
+            } else {
+                board.max[2]
+            },
+        ];
+        local.expand_point(step_assembly::apply(&inv, p));
+    }
     let mut out: Vec<([f64; 2], f64)> = Vec::new();
-    for cyl in parsed.doc.vertical_cylinders(&board) {
-        if cyl.axis[2].abs() < 0.95 {
+    for cyl in parsed.doc.vertical_cylinders(&local) {
+        let center = step_assembly::apply(&placed.world, cyl.center);
+        let mut axis = [0.0f64; 3];
+        for (i, row) in axis.iter_mut().enumerate() {
+            *row = placed.world[i][0] * cyl.axis[0]
+                + placed.world[i][1] * cyl.axis[1]
+                + placed.world[i][2] * cyl.axis[2];
+        }
+        if axis[2].abs() < 0.95 {
             continue;
         }
         if !(0.2..=2.6).contains(&cyl.radius) {
             continue;
         }
-        if cyl.center[2] < board.min[2] - 0.5 || cyl.center[2] > board.max[2] + 0.5 {
+        if center[2] < board.min[2] - 0.5 || center[2] > board.max[2] + 0.5 {
             continue;
         }
-        let p = frame.point(cyl.center);
+        let p = frame.point(center);
         let key = ((p[0] * 100.0).round(), (p[1] * 100.0).round());
         if !out
             .iter()
@@ -363,7 +539,8 @@ fn build_design(
     parsed: &Parsed,
     params: &ParamsDto,
 ) -> Result<(recipe::Design, FixtureStats), String> {
-    let (board_idx, frame, others) = board_and_parts(parsed)?;
+    let (board_idx, frame, others) =
+        board_and_parts(parsed, side_override(params.component_side.as_deref()))?;
     let board = parsed.solids[board_idx].bounds;
     let size = board.size();
     let parts = component_parts(parsed, &frame, &others);
@@ -382,6 +559,9 @@ fn build_design(
 
     let mut notes = parsed.notes.clone();
     notes.extend(design.notes.clone());
+    if let Some(note) = board_note(parsed, board_idx) {
+        notes.push(note);
+    }
     let stats = FixtureStats {
         plate_w: design.plate.w,
         plate_d: design.plate.d,
@@ -446,6 +626,7 @@ pub fn design_from_step(
             .map(|(i, bounds)| PlacedSolid {
                 bounds,
                 component: i as u32,
+                world: identity_mat(),
             })
             .collect();
         notes.extend(flat_notes);
@@ -469,6 +650,12 @@ pub fn save_design_stl(design: &recipe::Design, out: &str) -> Result<usize, Stri
         return Err(format!("生成失败：{why}"));
     }
     write_stl(&built.mesh, &PathBuf::from(out))?;
+    for note in &built.notes {
+        eprintln!("提示：{note}");
+    }
+    if built.skipped > 0 {
+        eprintln!("提示：{} 个槽被跳过", built.skipped);
+    }
     Ok(built.mesh.triangles.len())
 }
 fn write_stl(mesh: &kernel::Mesh, path: &PathBuf) -> Result<(), String> {
@@ -537,7 +724,9 @@ fn write_preview(app: &tauri::AppHandle, mesh: &kernel::Mesh) -> Result<String, 
             "无法写入预览文件（应用数据目录、%TEMP% 和 exe 同目录都被拒绝）。\n{e}\n请把 JigSmith 放到自己的用户目录下再运行。"
         )
     })?;
-    let _ = app.asset_protocol_scope().allow_directory(&dir, false);
+    app.asset_protocol_scope()
+        .allow_directory(&dir, false)
+        .map_err(|e| format!("无法授权预览目录 {}：{e}", dir.display()))?;
     Ok(stl.to_string_lossy().to_string())
 }
 
@@ -546,8 +735,9 @@ pub async fn analyze_step(
     engine: tauri::State<'_, Engine>,
     path: String,
 ) -> Result<Analysis, String> {
+    check_step_path(&path)?;
     engine.with_parsed(&path, |parsed| {
-        let (board_idx, frame, others) = board_and_parts(parsed)?;
+        let (board_idx, frame, others) = board_and_parts(parsed, None)?;
         let board = parsed.solids[board_idx].bounds;
         let size = board.size();
         let holes = holes_for(parsed, board_idx, &frame);
@@ -566,7 +756,13 @@ pub async fn analyze_step(
             smd: comps.len() - tht,
             holes: holes.len(),
             frame_flipped: frame.flip,
-            notes: parsed.notes.clone(),
+            notes: {
+                let mut n = parsed.notes.clone();
+                if let Some(note) = board_note(parsed, board_idx) {
+                    n.push(note);
+                }
+                n
+            },
             preview: comps
                 .iter()
                 .map(|c| ComponentDto {
@@ -589,6 +785,7 @@ pub async fn generate_fixture(
     path: String,
     params: ParamsDto,
 ) -> Result<FixtureStats, String> {
+    check_step_path(&path)?;
     let (design, mut stats) = engine.with_parsed(&path, |parsed| build_design(parsed, &params))?;
     let mesh = mesh_stats(&design, &mut stats)?;
     stats.stl_path = write_preview(&app, &mesh)?;
@@ -603,9 +800,10 @@ pub async fn save_fixture(
     target: String,
     params: ParamsDto,
 ) -> Result<FixtureStats, String> {
+    check_step_path(&path)?;
     let (design, mut stats) = engine.with_parsed(&path, |parsed| build_design(parsed, &params))?;
     let mesh = mesh_stats(&design, &mut stats)?;
-    let target_path = PathBuf::from(&target);
+    let target_path = check_target(&target)?;
     write_stl(&mesh, &target_path)?;
     // Keep the preview where the webview may read it: exporting must not point
     // the viewer at a folder outside the asset protocol's scope.
@@ -654,12 +852,13 @@ pub fn report(path: &str) -> Result<StepReport, String> {
             .map(|(i, bounds)| PlacedSolid {
                 bounds,
                 component: i as u32,
+                world: identity_mat(),
             })
             .collect();
         notes.extend(flat_notes);
     }
     let parsed = Parsed { doc, solids, notes };
-    let (idx, frame, others) = board_and_parts(&parsed)?;
+    let (idx, frame, others) = board_and_parts(&parsed, None)?;
     let board = parsed.solids[idx].bounds;
     let size = board.size();
     let holes = holes_for(&parsed, idx, &frame);
@@ -668,9 +867,7 @@ pub fn report(path: &str) -> Result<StepReport, String> {
     let tht = comps.iter().filter(|c| c.tht).count();
     let mut notes = parsed.notes;
     if !frame.flip {
-        notes.push(
-            "components sit on the board's underside; the plate was built without flipping".into(),
-        );
+        notes.push("元件位于板子底面：治具没有翻转，槽开在当前朝下的一面".into());
     }
     Ok(StepReport {
         solids: parsed.solids.len(),
@@ -682,4 +879,63 @@ pub fn report(path: &str) -> Result<StepReport, String> {
         millis: started.elapsed().as_millis(),
         notes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn side_override_reads_the_three_values() {
+        assert_eq!(side_override(None), None);
+        assert_eq!(side_override(Some("auto")), None);
+        assert_eq!(side_override(Some("TOP")), Some(true));
+        assert_eq!(side_override(Some("bottom")), Some(false));
+        assert_eq!(side_override(Some("其它")), None);
+    }
+
+    #[test]
+    fn step_paths_must_be_absolute_and_step() {
+        let base = std::env::temp_dir();
+        assert!(check_step_path(&base.join("demo.step").to_string_lossy()).is_ok());
+        assert!(check_step_path(&base.join("demo.STP").to_string_lossy()).is_ok());
+        assert!(check_step_path("demo.step").is_err());
+        assert!(check_step_path(&base.join("demo.stl").to_string_lossy()).is_err());
+        assert!(check_step_path(&base.join("..").join("demo.step").to_string_lossy()).is_err());
+    }
+
+    #[test]
+    fn network_and_device_paths_are_refused() {
+        assert!(reject_odd_path(r"\\server\share\out.stl").is_err());
+        assert!(reject_odd_path(r"\\.\C:\out.stl").is_err());
+        assert!(reject_odd_path(r"C:\boards\CON.stl").is_err());
+        assert!(reject_odd_path(r"C:\boards\demo.stl").is_ok());
+    }
+
+    #[test]
+    fn targets_must_be_stl_in_an_existing_folder() {
+        let dir = std::env::temp_dir();
+        let good = dir.join("jigsmith-test-target.stl");
+        assert!(check_target(&good.to_string_lossy()).is_ok());
+        assert!(check_target(&dir.join("jigsmith.step").to_string_lossy()).is_err());
+        assert!(check_target("relative.stl").is_err());
+        assert!(check_target(&dir.join("..").join("x.stl").to_string_lossy()).is_err());
+        assert!(check_target(&dir.join("no-such-dir").join("x.stl").to_string_lossy()).is_err());
+    }
+
+    #[test]
+    fn params_are_clamped_to_sane_bounds() {
+        let p = ParamsDto {
+            rim: 1.0e9,
+            floor: -5.0,
+            thickness: 1.0e9,
+            merge_extent: -1.0,
+            ..Default::default()
+        };
+        let r = p.to_recipe();
+        assert!(r.rim <= 100.0 && r.rim >= 2.0);
+        assert!(r.floor <= 50.0 && r.floor >= 1.0);
+        assert!(r.thickness <= 200.0);
+        assert_eq!(r.merge_extent, 0.0);
+    }
 }

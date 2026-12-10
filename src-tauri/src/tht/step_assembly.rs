@@ -15,6 +15,8 @@ use std::collections::{HashMap, HashSet};
 pub struct PlacedSolid {
     pub bounds: SolidBox,
     pub component: u32,
+    /// The occurrence's world transform: local geometry -> what ounds shows.
+    pub world: Mat4,
 }
 
 pub type Mat4 = [[f64; 4]; 4];
@@ -42,24 +44,24 @@ fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
 }
 
 /// Inverse of a rigid transform (rotation + translation).
-fn inv_rigid(m: &Mat4) -> Mat4 {
+pub fn inv_rigid(m: &Mat4) -> Mat4 {
     let mut out = identity();
-    for i in 0..3 {
+    for (i, row) in out.iter_mut().enumerate().take(3) {
         for j in 0..3 {
-            out[i][j] = m[j][i];
+            row[j] = m[j][i];
         }
     }
-    for i in 0..3 {
+    for row in out.iter_mut().take(3) {
         let mut t = 0.0;
-        for j in 0..3 {
-            t -= out[i][j] * m[j][3];
+        for (j, value) in row.iter().enumerate().take(3) {
+            t -= value * m[j][3];
         }
-        out[i][3] = t;
+        row[3] = t;
     }
     out
 }
 
-fn apply(m: &Mat4, p: [f64; 3]) -> [f64; 3] {
+pub fn apply(m: &Mat4, p: [f64; 3]) -> [f64; 3] {
     [
         m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3],
         m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3],
@@ -258,13 +260,26 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
         let (Some(a1), Some(a2)) = (frame(doc, t1), frame(doc, t2)) else {
             continue;
         };
-        let forward = rep_of_pd.get(&child).map_or(true, |rep| *rep == rep1);
+        // The relationship names rep1 and rep2; the child's representation says
+        // which side it is on. If neither matches, the file is unusual: keep the
+        // forward reading and say so.
+        let child_rep = rep_of_pd.get(&child).copied();
+        let forward = match child_rep {
+            Some(r) if r == rep1 => true,
+            Some(r) if r == rep2 => false,
+            _ => {
+                notes.push(format!(
+                    "放置 #{} 的子件表示无法与关系两端对应，按正向处理",
+                    id
+                ));
+                true
+            }
+        };
         let xform = if forward {
             mul(&a2, &inv_rigid(&a1))
         } else {
             mul(&a1, &inv_rigid(&a2))
         };
-        let _ = rep2;
         occs.push(Occurrence {
             parent,
             child,
@@ -273,20 +288,27 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
     }
 
     if occs.is_empty() {
-        return (Vec::new(), vec!["no assembly occurrences found".into()]);
+        return (Vec::new(), vec!["没有找到装配放置，改用平板实体".into()]);
     }
     notes.push(format!("装配：{} 个放置", occs.len()));
 
     // 4. Emit each product's own solids (not the ones its children carry).
-    let mut root: Option<u32> = None;
+    // A file may have several top-level products: walk from every one of them,
+    // not just the first, or the rest of the board would silently vanish.
     let child_set: HashSet<u32> = occs.iter().map(|o| o.child).collect();
-    for o in &occs {
-        if !child_set.contains(&o.parent) {
-            root = Some(o.parent);
-            break;
-        }
+    let mut roots: Vec<u32> = occs
+        .iter()
+        .filter(|o| !child_set.contains(&o.parent))
+        .map(|o| o.parent)
+        .collect();
+    roots.sort_unstable();
+    roots.dedup();
+    if roots.is_empty() {
+        roots.push(rep_of_pd.keys().copied().next().unwrap_or(0));
     }
-    let root = root.unwrap_or_else(|| rep_of_pd.keys().copied().next().unwrap_or(0));
+    if roots.len() > 1 {
+        notes.push(format!("装配有 {} 个顶层产品，全部展开", roots.len()));
+    }
 
     // Which solids belong to each product directly.
     let mut own: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -304,10 +326,22 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
     let mut out: Vec<PlacedSolid> = Vec::new();
     // The occurrence instance is the identity of a placed component: a product
     // definition can be shared by many placements, the occurrence cannot.
-    let mut stack: Vec<(u32, Mat4, usize, u32)> = vec![(root, identity(), 0, 0)];
+    // Root ids start past the occurrence indices so the two can never collide.
+    let root_base = occs.len() as u32;
+    let mut stack: Vec<(u32, Mat4, usize, u32)> = roots
+        .iter()
+        .enumerate()
+        .map(|(i, &r)| (r, identity(), 0, root_base + i as u32))
+        .collect();
+    let mut visited = 0usize;
     while let Some((pd, world, depth, occurrence)) = stack.pop() {
+        visited += 1;
+        if visited > 2_000_000 {
+            notes.push("装配节点超过 200 万，已停止遍历".into());
+            break;
+        }
         if depth > 64 {
-            notes.push("assembly tree deeper than 64; stopped".into());
+            notes.push("装配超过 64 层，已停止".into());
             break;
         }
         let children = children_of.get(&pd).cloned().unwrap_or_default();
@@ -350,6 +384,7 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
                 out.push(PlacedSolid {
                     bounds: placed,
                     component: occurrence,
+                    world,
                 });
             }
         }

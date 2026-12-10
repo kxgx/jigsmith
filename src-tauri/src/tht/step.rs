@@ -445,7 +445,12 @@ fn parse_entity(body: &[u8], b: &mut Builder) -> Option<u32> {
     Some(id)
 }
 
-pub fn parse_bytes(text: &[u8]) -> StepDoc {
+/// Refuse absurd entity tables instead of aborting on an allocation.
+pub const MAX_ENTITIES: u32 = 20_000_000;
+/// A board's STEP is tens of megabytes; a far bigger file is a mistake or an attack.
+pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
+
+pub fn parse_bytes(text: &[u8]) -> Result<StepDoc, String> {
     // Two passes: the first learns the largest id so the table can be sized once.
     let mut max_id = 0u32;
     let mut start = 0usize;
@@ -492,6 +497,11 @@ pub fn parse_bytes(text: &[u8]) -> StepDoc {
         idx += 1;
     }
 
+    if max_id > MAX_ENTITIES {
+        return Err(format!(
+            "实体编号 #{max_id} 超出上限 {MAX_ENTITIES}，已拒绝解析"
+        ));
+    }
     let mut b = Builder {
         ents: vec![None; max_id as usize + 1],
         refs: Vec::with_capacity(max_id as usize * 3),
@@ -531,26 +541,428 @@ pub fn parse_bytes(text: &[u8]) -> StepDoc {
         idx += 1;
     }
 
-    StepDoc {
+    Ok(StepDoc {
         ents: b.ents,
         refs: b.refs,
         nums: b.nums,
-    }
+    })
 }
 
 /// Read a STEP file from disk.
 pub fn parse_file(path: &str) -> Result<(StepDoc, Vec<String>), String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read STEP file: {e}"))?;
+    let meta = std::fs::metadata(path).map_err(|e| format!("无法读取 STEP 文件 {path}：{e}"))?;
+    if meta.len() > MAX_FILE_BYTES {
+        return Err(format!(
+            "STEP 文件 {:.0} MB，超过 {} MB 上限",
+            meta.len() as f64 / 1_048_576.0,
+            MAX_FILE_BYTES / 1_048_576
+        ));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("无法读取 STEP 文件 {path}：{e}"))?;
     if bytes.is_empty() {
-        return Err("STEP file is empty".into());
+        return Err("STEP 文件是空的".into());
     }
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]);
     let mut notes = Vec::new();
     if !head.contains("ISO-10303-21") {
         notes.push("文件未声明 ISO-10303-21，仍按 STEP 解析".into());
     }
-    let doc = parse_bytes(&bytes);
+    check_units(&bytes)?;
+    let doc = parse_bytes(&bytes)?;
     Ok((doc, notes))
 }
 
-// Assembly placement: walked by step_assembly.rs, which needs the entity table.
+/// Every length in this project is a millimetre. Refuse other units instead of
+/// silently producing a fixture 25.4x too big (inch) or 25.4x too small (cm).
+///
+/// STEP lets `/* … */` comments and `'…'` strings contain commas, parentheses
+/// and semicolons, and the same characters are structural outside them. So the
+/// scan runs on a *masked* copy where comments and string bodies are blanked
+/// (byte-for-byte, positions preserved); names are read from the raw text at the
+/// same offsets.
+fn mask_comments_and_strings(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let c = bytes[i];
+        if c == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            out.push(b' ');
+            out.push(b' ');
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                out.push(if bytes[i] == b'\n' { b'\n' } else { b' ' });
+                i += 1;
+            }
+            if i + 1 < bytes.len() {
+                out.push(b' ');
+                out.push(b' ');
+                i += 2;
+            }
+            continue;
+        }
+        if c == b'\'' {
+            out.push(b'\'');
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\'' {
+                    if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        out.push(b' ');
+                        out.push(b' ');
+                        i += 2;
+                        continue;
+                    }
+                    out.push(b'\'');
+                    i += 1;
+                    break;
+                }
+                out.push(if bytes[i] == b'\n' { b'\n' } else { b' ' });
+                i += 1;
+            }
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Byte range of the parenthesised arguments that follow `kw` at `from`.
+fn args_range(text: &str, kw: &str, from: usize) -> Option<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut i = from + kw.len();
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b'(' {
+        return None;
+    }
+    i += 1;
+    let start = i;
+    let mut depth = 1usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((start, i));
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// A single entity statement longer than this cannot be a unit declaration on a
+/// board; refusing it keeps a hostile file from being copied twice in memory.
+const MAX_STATEMENT_BYTES: usize = 16 * 1024 * 1024;
+
+fn contains_kw(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Walk the file statement by statement (a `;` outside comments and strings ends
+/// one) and check only the statements that mention a unit keyword.
+fn check_units(bytes: &[u8]) -> Result<(), String> {
+    // Most files declare their units in the first few kilobytes; if the keywords
+    // are absent the whole scan is pointless.
+    if !contains_kw(bytes, b"SI_UNIT") && !contains_kw(bytes, b"CONVERSION_BASED_UNIT") {
+        return Ok(());
+    }
+
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'*' => {
+                i += 2;
+                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
+                i = (i + 2).min(bytes.len());
+            }
+            b'\'' => {
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\'' {
+                        if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                            i += 2;
+                            continue;
+                        }
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+            }
+            b';' => {
+                check_statement(&bytes[start..i])?;
+                start = i + 1;
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    if start < bytes.len() {
+        check_statement(&bytes[start..])?;
+    }
+    Ok(())
+}
+
+fn check_statement(stmt: &[u8]) -> Result<(), String> {
+    let has_si = contains_kw(stmt, b"SI_UNIT");
+    let has_conv = contains_kw(stmt, b"CONVERSION_BASED_UNIT");
+    if !has_si && !has_conv {
+        return Ok(());
+    }
+    let stmt = stmt.trim_ascii();
+    if stmt.len() > MAX_STATEMENT_BYTES {
+        return Err("STEP 里有一条实体语句超过 16 MB，已拒绝解析".into());
+    }
+    let raw = String::from_utf8_lossy(stmt);
+    let masked = mask_comments_and_strings(&raw);
+
+    for (idx, _) in masked.match_indices("SI_UNIT") {
+        let Some((a, b)) = args_range(&masked, "SI_UNIT", idx) else {
+            continue;
+        };
+        let args = &masked[a..b];
+        let mut parts = args.split(',');
+        let prefix = parts.next().unwrap_or("").trim();
+        let unit = parts.next().unwrap_or("").trim();
+        if !unit.eq_ignore_ascii_case(".METRE.") {
+            continue;
+        }
+        match prefix {
+            "$" | "" => {
+                return Err("这个 STEP 用米作长度单位，JigSmith 只支持毫米".into());
+            }
+            ".MILLI." => {}
+            other => {
+                return Err(format!(
+                    "这个 STEP 的长度单位前缀是 {other}，JigSmith 只支持毫米（.MILLI.）"
+                ));
+            }
+        }
+    }
+
+    // Inch, foot and friends arrive as CONVERSION_BASED_UNIT('<NAME>',#…).
+    // Angles, time, mass and friends use the same entity, so only statements
+    // that declare LENGTH_UNIT are length units.
+    if !masked.contains("LENGTH_UNIT") {
+        return Ok(());
+    }
+    for (idx, _) in masked.match_indices("CONVERSION_BASED_UNIT") {
+        let Some((a, b)) = args_range(&masked, "CONVERSION_BASED_UNIT", idx) else {
+            continue;
+        };
+        // The name sits between the first two quotes; masked keeps the quotes and
+        // blanks the body, so both offsets are valid in the raw text too.
+        let name = {
+            let args = &masked[a..b];
+            match args.find('\'') {
+                Some(q1) => match args[q1 + 1..].find('\'') {
+                    Some(q2) => raw
+                        .get(a + q1 + 1..a + q1 + 1 + q2)
+                        .unwrap_or("")
+                        .trim()
+                        .to_ascii_uppercase(),
+                    None => String::new(),
+                },
+                None => String::new(),
+            }
+        };
+        // EasyEDA and friends express millimetres as a conversion unit too.
+        let millimetre = [
+            "MILLIMETRE",
+            "MILLIMETER",
+            "MILLIMETRES",
+            "MILLIMETERS",
+            "MM",
+        ];
+        if millimetre.contains(&name.as_str()) {
+            continue;
+        }
+        return Err(format!(
+            "这个 STEP 用换算单位 {name} 作为长度，JigSmith 只支持毫米（请在导出时选 mm）"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn millimetres_plus_radians_are_accepted() {
+        // The shape of a real metric STEP header: length, plane angle, solid angle.
+        let text = b"#5=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));
+#6=(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.));
+#7=(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT());";
+        assert!(check_units(text).is_ok());
+    }
+
+    #[test]
+    fn other_length_units_are_refused() {
+        assert!(check_units(b"SI_UNIT($,.METRE.)").is_err());
+        assert!(check_units(b"SI_UNIT(.CENTI.,.METRE.)").is_err());
+        assert!(
+            check_units(b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('INCH',#2));")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn unit_keywords_survive_whitespace() {
+        // A space, a newline and a tab between the keyword and '(' are all legal.
+        assert!(check_units(b"SI_UNIT ( $, .METRE. )").is_err());
+        assert!(check_units(b"SI_UNIT\n($,.METRE.)").is_err());
+        assert!(check_units(b"SI_UNIT\t(.CENTI., .METRE.)").is_err());
+        assert!(check_units(b"SI_UNIT ( .MILLI., .METRE. )").is_ok());
+    }
+
+    #[test]
+    fn imperial_conversion_units_are_refused_but_angles_are_not() {
+        assert!(
+            check_units(b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('FOOT',#2));")
+                .is_err()
+        );
+        assert!(
+            check_units(b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('INCHES',#2));")
+                .is_err()
+        );
+        assert!(
+            check_units(b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('METRE',#2));")
+                .is_err()
+        );
+        assert!(check_units(
+            b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('CENTIMETRE',#2));"
+        )
+        .is_err());
+        // A comment before the name must not hide millimetres.
+        assert!(check_units(
+            b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT(/* c */ 'MILLIMETRE',#2));"
+        )
+        .is_ok());
+        // EasyEDA expresses mm as a conversion unit; that is still metric.
+        assert!(check_units(
+            b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('MILLIMETRE',#2));"
+        )
+        .is_ok());
+        // Plane angles use the same entity; they are not a length unit.
+        assert!(check_units(
+            b"#9=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()CONVERSION_BASED_UNIT('DEGREE',#10));"
+        )
+        .is_ok());
+        assert!(
+            check_units(b"#11=(NAMED_UNIT(*)TIME_UNIT()CONVERSION_BASED_UNIT('MINUTE',#12));")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn comments_between_tokens_do_not_hide_units() {
+        assert!(check_units(b"SI_UNIT /* c */ ( $, .METRE. )").is_err());
+        assert!(check_units(b"SI_UNIT(/* c */ .MILLI., .METRE.)").is_ok());
+        assert!(check_units(
+            b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT /* c */ ('INCH',#2));"
+        )
+        .is_err());
+        // Comments may hold structural characters without changing the meaning.
+        assert!(check_units(b"SI_UNIT($, .METRE. /* ) , */)").is_err());
+        assert!(check_units(b"SI_UNIT(/* ) , */ .MILLI., .METRE.)").is_ok());
+        // A comment that merely mentions a metric unit must not turn a file into
+        // "unsupported"; a comment that mentions LENGTH_UNIT must not excuse inch.
+        assert!(check_units(
+            b"/* SI_UNIT($,.METRE.) */ #1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));"
+        )
+        .is_ok());
+        assert!(check_units(
+            b"#1=(LENGTH_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('INCH',#2) /* PLANE_ANGLE_UNIT */);"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn non_length_conversion_units_are_ignored() {
+        assert!(
+            check_units(b"#1=(MASS_UNIT()NAMED_UNIT(*)CONVERSION_BASED_UNIT('KILOGRAM',#2));")
+                .is_ok()
+        );
+        assert!(check_units(
+            b"#3=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()CONVERSION_BASED_UNIT('DEGREE',#4));"
+        )
+        .is_ok());
+        // A semicolon inside a comment or a string must not split the statement.
+        assert!(check_units(
+            b"#5=(NAMED_UNIT(*)PLANE_ANGLE_UNIT() /* ; */ CONVERSION_BASED_UNIT('DEGREE',#6));"
+        )
+        .is_ok());
+        assert!(check_units(
+            b"#7=(NAMED_UNIT(*)PLANE_ANGLE_UNIT() NAMED_UNIT('a;b') CONVERSION_BASED_UNIT('DEGREE',#8));"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn units_are_found_past_four_megabytes() {
+        let mut big = vec![b' '; 4 * 1024 * 1024 + 1024];
+        big.extend_from_slice(b"SI_UNIT($,.METRE.)");
+        assert!(check_units(&big).is_err());
+
+        let mut comment = b"/* ".to_vec();
+        comment.extend(std::iter::repeat_n(b'x', 4 * 1024 * 1024));
+        comment.extend_from_slice(b" */ SI_UNIT(.CENTI.,.METRE.)");
+        assert!(check_units(&comment).is_err());
+
+        let mut ok = vec![b' '; 4 * 1024 * 1024 + 1024];
+        ok.extend_from_slice(b"SI_UNIT(.MILLI.,.METRE.)");
+        assert!(check_units(&ok).is_ok());
+    }
+
+    #[test]
+    fn a_flood_of_statements_stays_cheap() {
+        // 200k empty statements: the scan must not collect them into a vector.
+        let flood = vec![b';'; 200_000];
+        assert!(check_units(&flood).is_ok());
+    }
+
+    #[test]
+    fn leading_whitespace_does_not_count_towards_the_cap() {
+        let mut padded = vec![b' '; MAX_STATEMENT_BYTES + 1];
+        padded.extend_from_slice(b"SI_UNIT(.MILLI.,.METRE.)");
+        assert!(check_units(&padded).is_ok());
+        let mut padded_metre = vec![b' '; MAX_STATEMENT_BYTES + 1];
+        padded_metre.extend_from_slice(b"SI_UNIT($,.METRE.)");
+        assert!(check_units(&padded_metre).is_err());
+    }
+
+    #[test]
+    fn an_oversized_statement_is_refused() {
+        let mut huge = vec![b'x'; MAX_STATEMENT_BYTES + 1];
+        huge.extend_from_slice(b" SI_UNIT($,.METRE.)");
+        assert!(check_units(&huge).is_err());
+    }
+
+    #[test]
+    fn an_oversized_statement_without_units_is_fine() {
+        let huge = vec![b'x'; MAX_STATEMENT_BYTES + 1];
+        assert!(check_units(&huge).is_ok());
+    }
+
+    #[test]
+    fn absurd_entity_ids_are_refused() {
+        let text = b"#4294967295 = CARTESIAN_POINT('',(0.,0.,0.));";
+        assert!(parse_bytes(text).is_err());
+    }
+
+    #[test]
+    fn a_tiny_file_still_parses() {
+        let text = b"#1 = CARTESIAN_POINT('',(0.,0.,0.));";
+        assert!(parse_bytes(text).is_ok());
+    }
+}

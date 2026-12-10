@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ElButton, ElInputNumber, ElSwitch } from "element-plus";
+import { ElButton, ElInputNumber, ElOption, ElSelect, ElSwitch } from "element-plus";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import StlViewer from "./components/StlViewer.vue";
@@ -221,6 +221,14 @@ onMounted(async () => {
           <div class="row">
             <label>取板缺口</label>
             <ElSwitch v-model="params.notch" size="small" />
+          </div>
+          <div class="row">
+            <label>元件面<span class="hint">自动判定不准时手动指定</span></label>
+            <ElSelect v-model="params.componentSide" size="small" style="width: 108px">
+              <ElOption label="自动" value="auto" />
+              <ElOption label="元件在上" value="top" />
+              <ElOption label="元件在下" value="bottom" />
+            </ElSelect>
           </div>
         </section>
 
@@ -481,4 +489,6 @@ onMounted(async () => {
   text-decoration: underline;
 }
 </style>
+
+
 

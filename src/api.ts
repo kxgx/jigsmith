@@ -41,6 +41,7 @@ export interface Params {
   floor: number;
   thickness: number;
   notch: boolean;
+  componentSide: 'auto' | 'top' | 'bottom';
 }
 
 export interface FixtureStats {
@@ -78,6 +79,7 @@ export const defaultParams: Params = {
   floor: 4,
   thickness: 0,
   notch: true,
+  componentSide: 'auto',
 };
 
 export function analyzeStep(path: string): Promise<Analysis> {
@@ -91,5 +93,7 @@ export function generateFixture(path: string, params: Params): Promise<FixtureSt
 export function saveFixture(path: string, target: string, params: Params): Promise<FixtureStats> {
   return invoke<FixtureStats>("save_fixture", { path, target, params });
 }
+
+
 
 

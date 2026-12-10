@@ -108,7 +108,7 @@ fn quantize(v: f64, step: f64) -> f64 {
 pub fn cluster(rects: &[Rect], gap: f64, max_extent: f64) -> Vec<Vec<usize>> {
     let n = rects.len();
     let mut parent: Vec<usize> = (0..n).collect();
-    fn find(p: &mut Vec<usize>, mut i: usize) -> usize {
+    fn find(p: &mut [usize], mut i: usize) -> usize {
         while p[i] != i {
             p[i] = p[p[i]];
             i = p[i];

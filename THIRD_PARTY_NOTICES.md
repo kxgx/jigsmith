@@ -16,8 +16,9 @@ solidcore 是 **NVIDIA USD BRep** 中 SMLib / SM_API 的 Rust 移植（derivativ
 > reserved. NVIDIA-authored portions of this product are licensed under the Apache
 > License, Version 2.0, except where otherwise noted.
 
-发布二进制时请把 solidcore 仓库根目录的 `NOTICE` 与 `ATTRIBUTION.md` 全文原样附在安装包
-内（Apache-2.0 §4(d) 要求保留可读的归属副本）。
+solidcore 的 `NOTICE`、`ATTRIBUTION.md` 与 Apache-2.0 `LICENSE` 全文随仓库保存在
+`src-tauri/resources/third_party/solidcore/`，打包时由 `tauri.conf.json` 的
+`bundle.resources` 一并放进安装包（Apache-2.0 §4(d) 要求保留可读的归属副本）。
 
 ## Tauri 2（MIT 或 Apache-2.0）
 
@@ -39,3 +40,4 @@ solidcore 是 **NVIDIA USD BRep** 中 SMLib / SM_API 的 Rust 移植（derivativ
 
 <https://github.com/NingZiXi/mason> — JigSmith 由它 fork 而来：桌面外壳、构建脚本、
 `src-tauri/icons/` 下的应用图标、`LICENSE` 原文均沿用自 Mason，版权归其作者。
+
