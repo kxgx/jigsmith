@@ -368,19 +368,24 @@ fn reject_odd_path(raw: &str) -> Result<(), String> {
     if raw.starts_with("\\\\") || raw.starts_with("//") {
         return Err("不支持网络路径或设备路径".into());
     }
-    if let Some(stem) = PathBuf::from(raw).file_stem() {
-        let name = stem.to_string_lossy().to_ascii_uppercase();
-        let reserved = ["CON", "PRN", "AUX", "NUL"];
-        let numbered = ["COM", "LPT"]
-            .iter()
-            .any(|p| name.starts_with(p) && name.len() == 4 && name.as_bytes()[3].is_ascii_digit());
-        if reserved.contains(&name.as_str()) || numbered {
-            return Err("文件名是 Windows 保留设备名".into());
-        }
+    // Take the final segment by hand: on Linux a Windows path is a single
+    // component, and this check has to behave the same on every runner.
+    let last = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let stem = last
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    let reserved = ["CON", "PRN", "AUX", "NUL"];
+    let numbered = ["COM", "LPT"]
+        .iter()
+        .any(|p| stem.starts_with(p) && stem.len() == 4 && stem.as_bytes()[3].is_ascii_digit());
+    if reserved.contains(&stem.as_str()) || numbered {
+        return Err("文件名是 Windows 保留设备名".into());
     }
     Ok(())
 }
-
 /// A STEP path the UI handed us: absolute, the right extension, no traversal.
 fn check_step_path(path: &str) -> Result<(), String> {
     reject_odd_path(path)?;
