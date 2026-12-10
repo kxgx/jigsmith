@@ -28,5 +28,17 @@
     "@vitejs/plugin-vue": "^5.2.1",
     "typescript": "~5.6.2",
     "vite": "^6.0.3"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kxgx/jigsmith.git"
+  },
+  "homepage": "https://github.com/kxgx/jigsmith#readme",
+  "bugs": {
+    "url": "https://github.com/kxgx/jigsmith/issues"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

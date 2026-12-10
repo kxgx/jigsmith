@@ -65,7 +65,7 @@ async function loadStep(path: string) {
 async function pickStep() {
   const selected = await open({
     multiple: false,
-    title: "选择 PCB 3D 模型 (STEP)",
+    title: "选择 PCB 3D 模型（STEP）",
     filters: [{ name: "STEP 3D 模型", extensions: ["step", "stp", "STEP", "STP"] }],
   });
   if (typeof selected === "string") await loadStep(selected);
@@ -481,3 +481,4 @@ onMounted(async () => {
   text-decoration: underline;
 }
 </style>
+

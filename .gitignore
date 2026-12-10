@@ -34,6 +34,7 @@ __pycache__/
 # CAD 导出产物 / 调试残留(不入库)
 *.STEP
 *.stl
+!docs/example-esp32-jig.stl
 python/test_input.json
 python/test_polygon.json
 test_params.json
@@ -63,3 +64,4 @@ dist/
 .wv2/
 src-tauri/target/
 vendor/
+JigSmithData/

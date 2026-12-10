@@ -173,7 +173,7 @@ pub fn build(plate: &Plate) -> Built {
             mesh: Mesh::default(),
             size: [0.0, 0.0, 0.0],
             skipped: 0,
-            notes: vec!["the kernel could not make the plate".into()],
+            notes: vec!["内核无法创建板体".into()],
         };
     };
 
@@ -205,7 +205,7 @@ pub fn build(plate: &Plate) -> Built {
             Err(e) => {
                 skipped += 1;
                 notes.push(format!(
-                    "a pocket was refused by the kernel ({e}); the remaining pockets were not cut"
+                    "内核拒绝了一个槽（{e}），其余槽未再切"
                 ));
                 break;
             }
@@ -228,7 +228,7 @@ pub fn build(plate: &Plate) -> Built {
     let record = match solidcore_convert::brep::to_record(&mut k, &mut body) {
         Ok((record, _order)) => record,
         Err(e) => {
-            notes.push(format!("the kernel could not export the body: {e}"));
+            notes.push(format!("内核无法导出实体：{e}"));
             return Built { mesh: Mesh::default(), size: [plate.w, plate.d, plate.t], skipped, notes };
         }
     };
@@ -236,12 +236,12 @@ pub fn build(plate: &Plate) -> Built {
         Ok((plan, _stats)) => match plan.welded() {
             Ok((welded, refused)) => {
                 if !refused.is_empty() {
-                    notes.push(format!("{} faces could not be meshed", refused.len()));
+                    notes.push(format!("{} 个面无法网格化", refused.len()));
                 }
                 welded
             }
             Err(e) => {
-                notes.push(format!("the mesh could not be welded: {e}"));
+                notes.push(format!("网格无法焊接：{e}"));
                 return Built {
                     mesh: Mesh::default(),
                     size: [plate.w, plate.d, plate.t],
@@ -251,7 +251,7 @@ pub fn build(plate: &Plate) -> Built {
             }
         },
         Err(e) => {
-            notes.push(format!("the kernel could not mesh the body: {e}"));
+            notes.push(format!("内核无法网格化实体：{e}"));
             return Built {
                 mesh: Mesh::default(),
                 size: [plate.w, plate.d, plate.t],
@@ -374,6 +374,12 @@ mod tests {
         assert_eq!(open, 0, "{open} edges are not shared by exactly two triangles");
     }
 }
+
+
+
+
+
+
 
 
 

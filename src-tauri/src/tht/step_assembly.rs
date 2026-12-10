@@ -273,7 +273,7 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
     if occs.is_empty() {
         return (Vec::new(), vec!["no assembly occurrences found".into()]);
     }
-    notes.push(format!("assembly: {} placements", occs.len()));
+    notes.push(format!("装配：{} 个放置", occs.len()));
 
     // 4. Emit each product's own solids (not the ones its children carry).
     let mut root: Option<u32> = None;
@@ -349,6 +349,7 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
     }
     (out, notes)
 }
+
 
 
 

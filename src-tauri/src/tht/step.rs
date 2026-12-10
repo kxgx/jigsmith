@@ -258,7 +258,7 @@ impl StepDoc {
             }
         }
         if failed > 0 {
-            notes.push(format!("{failed} solids have no readable geometry"));
+            notes.push(format!("{failed} 个实体没有可读的几何"));
         }
         (out, notes)
     }
@@ -535,7 +535,7 @@ pub fn parse_file(path: &str) -> Result<(StepDoc, Vec<String>), String> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]);
     let mut notes = Vec::new();
     if !head.contains("ISO-10303-21") {
-        notes.push("file does not announce ISO-10303-21; parsing anyway".into());
+        notes.push("文件未声明 ISO-10303-21，仍按 STEP 解析".into());
     }
     let doc = parse_bytes(&bytes);
     Ok((doc, notes))
@@ -543,6 +543,8 @@ pub fn parse_file(path: &str) -> Result<(StepDoc, Vec<String>), String> {
 }
 
 // Assembly placement: walked by step_assembly.rs, which needs the entity table.
+
+
 
 
 

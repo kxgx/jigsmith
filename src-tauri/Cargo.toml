@@ -3,6 +3,9 @@ name = "jigsmith"
 version = "0.1.0"
 description = "JigSmith - Generate 3D-printable through-hole soldering fixtures from a PCB 3D STEP model"
 authors = ["JigSmith contributors"]
+license = "MIT"
+repository = "https://github.com/kxgx/jigsmith"
+rust-version = "1.100"
 edition = "2021"
 
 [lib]
@@ -29,6 +32,7 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
 
 
 

@@ -36,7 +36,7 @@ impl Engine {
         path: &str,
         f: impl FnOnce(&Parsed) -> Result<T, String>,
     ) -> Result<T, String> {
-        let meta = std::fs::metadata(path).map_err(|e| format!("cannot open {path}: {e}"))?;
+        let meta = std::fs::metadata(path).map_err(|e| format!("无法打开 {path}：{e}"))?;
         // Modified time in nanoseconds, folded with the file size: a file edited
         // twice within the same second still invalidates the cache.
         let mtime = meta
@@ -49,7 +49,7 @@ impl Engine {
         let mut guard = self
             .cache
             .lock()
-            .map_err(|_| "the STEP cache is poisoned; restart JigSmith".to_string())?;
+            .map_err(|_| "STEP 缓存已损坏，请重启 JigSmith".to_string())?;
         let fresh = match guard.as_ref() {
             Some((cached, cached_mtime, _)) => cached == path && *cached_mtime == mtime,
             None => false,
@@ -78,7 +78,7 @@ impl Engine {
             }
             *guard = Some((path.to_string(), mtime, Parsed { doc, solids, notes }));
         }
-        let (_, _, parsed) = guard.as_ref().ok_or("STEP cache is empty")?;
+        let (_, _, parsed) = guard.as_ref().ok_or("STEP 缓存为空")?;
         f(parsed)
     }
 }
@@ -287,7 +287,7 @@ pub struct FixtureStats {
 
 fn board_and_parts(parsed: &Parsed) -> Result<(usize, Frame, Vec<usize>), String> {
     let idx = detect_board(&parsed.solids)
-        .ok_or("could not find a board: no thin, board-sized solid in this STEP file")?;
+        .ok_or("没有找到板体：这个 STEP 里没有又薄又大的实体")?;
     let board = parsed.solids[idx].bounds;
     let others: Vec<usize> = (0..parsed.solids.len()).filter(|i| *i != idx).collect();
     let comps: Vec<SolidBox> = others.iter().map(|i| parsed.solids[*i].bounds).collect();
@@ -406,7 +406,7 @@ pub fn design_from_step(
         notes.extend(flat_notes);
     }
     if solids.len() < 2 {
-        return Err("the STEP file holds no components".into());
+        return Err("这个 STEP 文件里没有元件".into());
     }
     let parsed = Parsed { doc, solids, notes };
     build_design(&parsed, params)
@@ -543,7 +543,7 @@ pub async fn save_fixture(
         .map(|e| e.to_string_lossy().to_lowercase() == "stl")
         .unwrap_or(false)
     {
-        stats.notes.push("saved as STL (JigSmith's only export format)".into());
+        stats.notes.push("已保存为 STL（JigSmith 目前只导出 STL）".into());
     }
     Ok(stats)
 }
@@ -607,6 +607,12 @@ pub fn report(path: &str) -> Result<StepReport, String> {
         notes,
     })
 }
+
+
+
+
+
+
 
 
 

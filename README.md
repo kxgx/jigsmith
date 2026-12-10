@@ -1,124 +1,232 @@
+<div align="center">
+
+<img src="./public/logo.svg" height="64" alt="JigSmith logo" />
+
 # JigSmith 治具匠
 
-**从 PCB 3D 模型，一键生成可 3D 打印的插件（THT）焊接治具。**
+**从 PCB 3D 模型，一键生成可 3D 打印的插件（THT）焊接治具**
+*STEP 装配解析 · B-rep 真实布尔 · three.js 实时预览 · 零云依赖*
 
-拖入一块板子的 3D STEP 模型 → 得到一块"元件面朝下、焊接面朝上、与治具顶面平齐"的焊
-接底座：插件元件的引脚位置逐个精密开槽，贴片元件按"同高 + 相邻"合并成粗糙槽位。
+[🐛 反馈问题](https://github.com/kxgx/jigsmith/issues) · [📝 更新日志](https://github.com/kxgx/jigsmith/releases) · [📄 许可证](./LICENSE)
 
-> JigSmith 是 [Mason 泥瓦匠](https://github.com/NingZiXi/mason)（MIT）的改造版：
-> 保留它的 Tauri + Vue 桌面外壳，把"钢网/托盘"的 Python 几何引擎整个换掉——焊接治具
-> 现在由 **[solidcore](https://github.com/tangency-labs/solidcore)**（SolidCraft 用的
-> B-rep 内核，NVIDIA SMLib 的 Rust 移植）真布尔运算出来。
+[![License: MIT](https://img.shields.io/badge/License-MIT-3E7D62.svg)](./LICENSE)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2.x-24C8DB.svg)](https://tauri.app)
+[![Vue 3](https://img.shields.io/badge/Vue-3-42b883.svg)](https://vuejs.org)
+[![Rust](https://img.shields.io/badge/Rust-stable-DEA584.svg)](https://www.rust-lang.org)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-3E7D62)](#-快速开始)
 
-![示例治具](docs/fixture-example.png)
+</div>
 
-> 上图：用本项目从 61.7 × 44.3 mm 的 ESP32 板直接生成的治具（docs/example-esp32-jig.stl）。
+---
 
-## 它解决什么问题
+## 📌 概述
 
-手工焊插件最烦的不是焊，是**板子放不平、拿不稳**——元件在下面顶着，板子一按就翘。
-传统做法是拿 CAD 把 404 个元件一个个布尔切除，慢且容易出倒扣。JigSmith 的判断是：
+JigSmith 治具匠是一款**从 PCB 的 3D STEP 模型生成插
+件焊接治具**的桌面工具：把板子的整板 3D 模型拖进来，得到一块
+「元件面朝下、焊接面朝上、与治具顶面平齐」的焊接底座。
 
-- **插件元件**（引脚过板、板上有通孔）→ 必须精确：每个元件一个紧贴的槽，槽底到元件
-  底部留 0.4 mm；
-- **贴片元件**（其余）→ 不用精细：高度相同、间距在阈值内的一律并成一个大槽，少算几
-  百次布尔，也顺手把"落板"变简单（直壁、无倒扣）。
+它解决的问题很具体：手工焊插件最烦的不是焊，而是**板子放不平、拿不稳**——元件在下面
+顶着，板子一按就翘。传统做法是在 CAD 里把几百个元件逐个布尔切除，慢且容易出倒扣；
+JigSmith 换了个判断：
 
-结果就是：**70 个元件的板子，约 2 秒出治具**（STEP 解析 0.25 s + 布尔与网格 1.7 s）。
+- **插件元件**（引脚过板，或板上有通孔压在它下面）→ 必须精确：每个元件一个紧贴的槽，
+  槽底到元件底部留 0.4 mm；
+- **贴片元件**（其余）→ 不用精细：同一层、间距在阈值内的一律并成一个大槽，既少算几
+  百次布尔，也让「落板」变简单（直壁、无倒扣）。
 
-## 怎么工作
+一块 70 个元件的板子，**约 2 秒**出治具（STEP 解析 0.25 s + 布尔与网格 1.7 s），导出
+的就是可切片打印的 STL。
+
+> JigSmith 是 [Mason 泥瓦匠](https://github.com/NingZiXi/mason)（MIT）的改造版：保留它
+> 的 Tauri 2 + Vue 3 桌面外壳，把「钢网 / 托盘」的 Python 几何引擎整个换掉，改由
+> **[solidcore](https://github.com/tangency-labs/solidcore)**（SolidCraft 用的 B-rep 内
+> 核、NVIDIA SMLib 的 Rust 移植）做真实布尔运算。
+
+## ✨ 特性
+
+### 插件精密槽
+
+- 自动识别插件元件：**引脚穿过板体**（零件包围盒跨过板面）或**板上有通孔落在它的投影
+  内**，两者任一成立即按插件处理；
+- 每个插件元件独立开槽，单边让位默认 **0.15 mm**，槽底到元件最低点留 **0.40 mm**；
+- 槽底 Z 按 **0.5 mm 台阶**向上取整，避免一堆 0.1 mm 的细碎台阶把板面切花。
+
+### 贴片合并槽
+
+- 同一层（「贴片单层」开启时所有贴片共用一层槽底）、边到边距离小于 **1.0 mm** 的贴片
+  槽合并成一个大槽；
+- 合并后的槽有尺寸上限（默认 **12 mm**），超出就断开，避免整板拉成长条；
+- 关闭「贴片单层」后改为按高度分桶，每桶各切一层，适合高度差异大的板子。
+
+### 真实 B-rep 内核
+
+- 板体与每个槽都是 `solidcore` 的盒子，用 `boolean_difference` 真布尔切除，再
+  `TessPlan::welded` 焊接成**单一闭合壳体**导出（单元测试按「每条边恰好被两个三角形共
+  用」校验，见 `kernel.rs`）；
+- 槽盒先按板框裁剪并丢弃退化、越界的，内核拒绝的槽会写进提示并停止后续切槽，不会静默
+  产出坏几何；
+- 依赖固定在 `solidcore` 的某个 rev，构建一次后完全离线可用。
+
+### 界面与工程
+
+- 三步工作流：**拖入 STEP → 调参数 → 生成 / 导出**，分析后先用绿 / 橙方块预览插件与
+  贴片的分布，再生成实体；
+- three.js 实时预览，网格与坐标轴对齐在零件底面（`Z = 0`）；
+- 启动失败不再静默：日志写到 exe 同目录（其次 `%TEMP%`、`%LOCALAPPDATA%`），失败时弹
+  原生消息框；
+- WebView2 数据目录三级回退（`%LOCALAPPDATA%` → `%TEMP%` → exe 同目录 `JigSmithData`），
+  受限令牌下也能启动；
+- 参数可调：让位、深度余量、台阶高度、合并间距、合并上限、外框余量、底部余厚、板厚、
+  取板缺口。
+
+## 🖼️ 界面
+
+![JigSmith 界面](docs/gui.png)
+
+左侧是源模型、参数与操作，右侧是 three.js 视口；底部状态栏显示「插件元件 → 精密槽 /
+贴片元件 → 合并槽 / 三角面数」。
+
+## 🛠️ 快速开始
+
+### 环境要求
+
+| 依赖 | 版本 | 说明 |
+|---|---|---|
+| Rust | ≥ 1.100 | stable，MSVC toolchain（Windows） |
+| Node.js | ≥ 22 | 构建前端 |
+| WebView2 | 已安装 | Windows 10/11 通常自带 |
+
+### 开发模式
+
+```bash
+npm ci
+npm run tauri dev
+```
+
+### 打包
+
+```bash
+npm run tauri build            # 安装包 + exe
+npm run tauri build -- --no-bundle   # 只要 exe
+```
+
+> 首次构建约 10–20 分钟（`solidcore` 是个完整的 B-rep 内核），之后增量编译很快。
+> Windows 下未签名的 exe 会触发 SmartScreen「未知发布者」；本机开发可运行
+> `scripts/sign-local.ps1` 用自签名证书签一次（每次重新构建后都要重签）。
+
+### 命令行（不启动界面）
+
+```bash
+cd src-tauri
+cargo run --release --example report -- "board.step"                 # 解析报告
+cargo run --release --example report -- "board.step" --jig out.stl   # 直接出治具
+```
+
+## 📖 使用流程
+
+1. **先插好元件**：在台面上把 THT 元件全部插进板子；
+2. 打开 JigSmith，选择（或直接拖入）板子的 3D STEP 模型；
+3. 看一眼分析结果：板框尺寸、实体数、元件数、插件 / 贴片数、板孔数；
+4. 按需调参数（默认值适配大多数 1.6 mm 板）；
+5. 点「生成治具」，在视口里检查槽位，再点「导出 STL」；
+6. 板子翻转，对正定位槽落下——板面与治具顶面平齐；
+7. 逐个焊插件引脚，最后从两侧的取板缺口起板。
+
+## 🏗️ 技术架构
 
 ```
 STEP 文件
-  │  step.rs          极简 ISO-10303-21 解析器：实体表 + 引用遍历，只取包围盒所需
-  │  step_assembly.rs 装配树：NEXT_ASSEMBLY_USAGE_OCCURRENCE + 变换，把每个零件放到位
-  │  recipe.rs        分元件（插件/贴片）、按高度分桶、相邻合并、算槽深与板厚
-  │  kernel.rs        把板子交给 solidcore：盒子 - N 个槽盒 = Brep，再三角化
+  │  tht/step.rs           极简 ISO-10303-21 解析器：实体表 + 引用遍历，只取包围盒所需
+  │  tht/step_assembly.rs  装配树：NEXT_ASSEMBLY_USAGE_OCCURRENCE + ITEM_DEFINED_TRANSFORMATION
+  │  tht/recipe.rs         元件分组、插件 / 贴片判定、槽位合并、板厚计算
+  │  tht/kernel.rs         板体 - N 个槽盒 = Brep（solidcore boolean_difference）→ 焊接网格
+  │  tht/mod.rs            Tauri 命令、STEP 缓存、预览文件落盘（含受限令牌回退）
   ▼
-STL（可外接 STEP 导出）
+STL
 ```
 
-整条链路没有 Python、没有 OpenCASCADE，也没有任何运行时下载：`cargo build` 出来就是
-一个自包含的 exe（代价是首次编译要拉一次 solidcore 源码）。
+### 关键文件
 
-### 内核：solidcore
+| 文件 | 作用 |
+|---|---|
+| `src-tauri/src/tht/step.rs` | STEP 读取：实体表、引用遍历、包围盒 |
+| `src-tauri/src/tht/step_assembly.rs` | 装配变换与实例分组 |
+| `src-tauri/src/tht/recipe.rs` | 治具配方：谁开精密槽、谁合并、板厚多少 |
+| `src-tauri/src/tht/kernel.rs` | solidcore 布尔 + 三角化 + 焊接 |
+| `src-tauri/src/lib.rs` | 启动、崩溃日志、窗口与 WebView2 数据目录 |
+| `src/App.vue` | 主界面与流程 |
+| `src/components/StlViewer.vue` | three.js 预览（网格、坐标轴、相机取景） |
 
-治具是一块板减去一堆轴对齐的槽盒，正好是 B-rep 布尔的拿手活。`kernel.rs` 用 solidcore 的
-`create_box` 造板，`boolean_difference` 逐个切槽，`brep::to_record` + `tess::mesh` 三角化，
-`TessPlan::welded` 把相邻面的共享顶点焊起来——所以导出的 STL 是**一个闭合壳体**（每条边
-恰好被两个三角形共用，有单测守着），不是一堆重合面。
-
-- 依赖固定在 `tangency-labs/solidcore` 的某个 rev（Apache-2.0）。
-- 一次生成：70 个元件 → 23 个插件槽 + 18 个合并槽 → 约 1.2 万三角面，**1.7 s**。
-- 槽盒先按板框裁剪并丢弃退化/越界的，内核拒绝的槽会记进 notes 并停止后续切槽，不会静默
-  产出坏几何。
-
-## 界面
-
-- 左栏：**源模型**（拖入或选择 `.step/.stp`）→ **参数** → **生成 / 导出**
-- 分析后先在视口里用绿/橙方块预览元件分布：绿 = 插件（逐个开精密槽），橙 = 贴片（同高相邻合并）
-- 生成后在 three.js 视口里检查治具，可直接导出 STL
-
-### 参数
-
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| 板框让位 | 0.25 mm | 板子落进定位槽的单边间隙 |
-| 插件让位 | 0.15 mm | 插件槽单边余量（要紧一点） |
-| 贴片让位 | 0.35 mm | 合并槽单边余量 |
-| 深度余量 | 0.40 mm | 槽底到元件最低点 |
-| 台阶高度 | 0.50 mm | 槽底 Z 按此步长向上取整，避免一堆细碎台阶 |
-| 贴片单层 | 开 | 所有贴片共用一层槽底；关掉后改为按高度分桶各切一层 |
-| 相邻间距 | 1.0 mm | 两个贴片槽边缘距离小于此值就合并（是"边到边"，不是 2 倍） |
-| 并槽最大尺寸 | 12 mm | 合并后的槽不许超过这个宽/高，0 = 不限（不限会拉成长条） |
-| 同高判定 | 0.20 mm | 仅"贴片单层"关闭时使用 |
-| 外框余量 | 12 mm | 板框外再留的边框 |
-| 底部余厚 | 4 mm | 最深槽下方的材料厚度 |
-| 板厚 | 0（自动）| 0 = 按最高元件自动算；填小了会被自动抬到安全值并在提示里说明 |
-| 取板缺口 | 开 | 板子两侧各开一个手指槽，方便起板 |
-
-## 构建
-
-需要 Rust ≥ 1.100 与 Node ≥ 22。
+## 🧪 测试
 
 ```bash
-npm install
-npm run tauri dev      # 开发
-npm run tauri build    # 出安装包 / exe
+cd src-tauri
+cargo test --release --lib     # 10 个单元测试：STEP 解析、配方、布尔、壳体闭合
+npm run build                  # 前端类型与打包检查
 ```
 
-命令行也能直接用内核（不需要界面）：
+## 📁 项目结构
 
-```bash
-cargo run --release --example report -- "board.step"                      # 解析报告
-cargo run --release --example report -- "board.step" --jig out.stl        # 直接出治具
+```
+jigsmith/
+├─ src/                  Vue 3 界面（App.vue、components/、api.ts）
+├─ src-tauri/
+│  ├─ src/lib.rs         应用启动、日志、窗口
+│  ├─ src/tht/           治具引擎（STEP → 配方 → solidcore → STL）
+│  ├─ examples/report.rs 命令行示例
+│  └─ tauri.conf.json    窗口、打包、asset 协议作用域
+├─ docs/                 GUI 截图与示例治具
+├─ scripts/              本机签名脚本
+└─ public/、index.html   前端入口
 ```
 
-docs/example-esp32-jig.stl 就是用它从一块 61.7 × 44.3 mm 的 ESP32 板生成的。
+## ❓ 常见问题
 
-## 局限（实话实说）
+**Q：双击后没有任何窗口？**
+A：先看 `exe 同目录的 jigsmith-startup.log`（其次 `%TEMP%\jigsmith-startup.log`）。如果连
+日志都没有，多半是 SmartScreen / 杀软在进程创建前就拦了——点「更多信息 → 仍要运行」，
+或运行 `scripts/sign-local.ps1` 自签名一次。
 
-- **定位靠板框**：定位槽按板子的**包围盒**开（+0.25 mm），异形板会有点晃；需要更高精度
-  可以自己加定位销（当前版本没做销孔）。
-- **贴片合并是包围盒合并**：合并槽比单个元件大，个别大元件（模组、卡座）周围留空较多。
-- **STEP 必须是装配体**：EasyEDA / 嘉立创、Altium、KiCad 的 3D 导出都是；如果导出成"扁平
-  无装配"的文件，所有零件会叠在原点（程序有回退，但位置不对）。
-  另外：解析器按 mm 处理、用零件的 AABB 近似（旋转件会略大），英寸单位或非 EasyEDA 的
-  导出格式可能需要再核对。
-- **单面治具**：只处理朝下的那一面；双面插件板会有提示，但背面元件不参与开槽。
-- 只导出 STL。solidcore 本身能出 STEP，接上 `solidcore-step-export` 就能加（值得做）。
+**Q：提示「未知发布者 / 未知签名」？**
+A：exe 没有代码签名。Windows 对每个没有信誉记录的新构建都会拦一次；本机用
+`scripts/sign-local.ps1`，对外发布需要购买 OV/EV 代码签名证书。
 
-## 已知待办（来自代码复查）
+**Q：生成的槽怎么比元件大一圈？**
+A：包围盒 + 单边让位的结果。插件让位默认 0.15 mm、贴片合并槽默认 0.35 mm，都能在参数
+里改。
 
-- STEP 解析：可选 `AXIS2_PLACEMENT_3D` 字段、单位（`SI_UNIT`）、旋转件按顶点而非 AABB 变换、
-  板件自身变换下的孔位——这几项在 EasyEDA 导出上没问题，换源文件要留意。
-- 内核拒绝某个槽时会停止后续切槽（有提示），不会静默产出坏几何。
+**Q：异形板（有缺口 / 圆角）定位会晃吗？**
+A：定位槽按板子的**包围盒**开（+0.25 mm），异形板会有一定余量；需要更高精度可以自行
+加定位销。
 
-## 致谢与许可
+**Q：支持双面板吗？**
+A：当前是单面治具：只处理朝下的那一面，另一面的元件会在「提示」里报数量。
 
-- 桌面外壳、构建链、图标来自 [Mason](https://github.com/NingZiXi/mason)（MIT，见 `LICENSE`）。
-- 几何内核：[solidcore](https://github.com/tangency-labs/solidcore)（Apache-2.0，SolidCraft / NVIDIA SMLib 的 Rust 移植），以固定 rev 的 git 依赖引入。
-- 参数化建模思路参考 [SolidCraft](https://github.com/tangency-labs/solidcraft)（Apache-2.0）。
-- 本仓库代码同样以 MIT 发布。
+## ⚠️ 已知局限
 
+- 定位槽按板子包围盒开，异形板会略有余量；
+- 贴片合并按包围盒合并，个别大元件（模组、卡座）周围留空较多；
+- STEP 必须是**装配体**（EasyEDA / 嘉立创、Altium、KiCad 的 3D 导出都是）；解析器按
+  mm 处理、用零件 AABB 近似（旋转件会略大），英寸单位或非 EasyEDA 导出格式可能需要核对；
+- 只导出 STL。`solidcore` 本身能出 STEP，接上 `solidcore-step-export` 就能加。
 
+## 📄 许可证
+
+[MIT](./LICENSE)。桌面外壳、构建链与图标来自
+[Mason](https://github.com/NingZiXi/mason)（MIT）；几何内核是
+[solidcore](https://github.com/tangency-labs/solidcore)（Apache-2.0），第三方声明见
+[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
+
+## 🙏 致谢
+
+- [Mason 泥瓦匠](https://github.com/NingZiXi/mason) — 桌面外壳、构建链与图标；
+- [solidcore](https://github.com/tangency-labs/solidcore) — B-rep 内核（NVIDIA SMLib 的
+  Rust 移植，Apache-2.0）；
+- [Tauri](https://tauri.app)、[Vue 3](https://vuejs.org)、[Element Plus](https://element-plus.org)、
+  [three.js](https://threejs.org)。
+
+<div align="center">
+
+如果这个工具帮你省了几个小时，欢迎给个 ⭐
+
+</div>
