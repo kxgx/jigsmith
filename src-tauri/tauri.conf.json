@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "JigSmith 治具匠",
         "width": 1320,
         "height": 860,
