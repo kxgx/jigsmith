@@ -26,8 +26,10 @@
   绝对路径、扩展名与特殊路径（网络路径 / 设备路径 / 保留设备名）检查。
 - 预览 STL 写在应用数据目录（受限时回退到 `%TEMP%` 或 exe 同目录），并通过
   Tauri 的 asset 协议授权，不会把任意目录暴露给 webview。
-- 依赖：Rust 侧用 RustSec advisory 数据库（push/PR 与每周定时各跑一次，GTK3/glib 的已知 advisory 在 CI 里显式忽略（`ignore: RUSTSEC-2024-0429`，注明原因与移除条件））；npm 与 GitHub Actions 的版本更新由 Dependabot 每周提 PR；`.github/workflows/ci.yml` 还会跑 CodeQL（前端）与依赖变更审查。
+- 依赖：Rust 侧用 RustSec advisory 数据库（push/PR 与每周定时各跑一次，GTK3/glib 的已知 advisory 在 CI 里显式忽略（`ignore: RUSTSEC-2024-0429`，注明原因与移除条件））；npm 与 GitHub Actions 的版本更新由 Dependabot 每周提 PR；`.github/workflows/ci.yml` 还会跑 CodeQL（前端）。
+- 依赖变更审查（Dependency review）需要仓库开启 Dependency graph（Settings → Code security and analysis）。本仓库目前未开启，因此没有启用该 workflow；开启后可以加回 `actions/dependency-review-action`。
 - 发布：tag 必须与三处版本号一致，产物带 SHA-256 清单与构建来源证明（`gh attestation verify`）。
 - 未做代码签名：Windows SmartScreen / macOS Gatekeeper 会提示未知发布者，请用上面的 SHA-256 清单与 attestation 校验来源。
+
 
 
