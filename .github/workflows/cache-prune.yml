@@ -1,14 +1,23 @@
 name: Cache prune
 
-# The repository has a 10 GB Actions cache budget. Three Rust target caches plus
-# the npm caches sit around 5 GB; stale keys (an old Cargo.lock hash, an old
-# branch) otherwise push the total over the limit and evict the caches that are
-# actually in use. This job deletes caches nobody has read for two weeks.
+# The repository has a 10 GB Actions cache budget. GitHub already recycles
+# entries that were not read for 7 days, but it does not know about *generations*:
+# every Cargo.lock bump (and every Rust stable release, because rust-cache hashes
+# the toolchain) creates a new key for the same job, and the previous generation
+# stays around until it ages out. Three OS x two generations is already over the
+# budget, and once over it GitHub evicts by last access — which can evict the
+# generation that is actually in use.
+#
+# This job keeps the newest cache per (ref, key prefix) and deletes the rest.
 
 on:
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
+
+concurrency:
+  group: cache-prune
+  cancel-in-progress: false
 
 permissions:
   actions: write
@@ -17,37 +26,61 @@ permissions:
 jobs:
   prune:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
     steps:
-      - name: Report current usage
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+      - name: Snapshot the caches
         run: |
           set -euo pipefail
-          gh api "repos/$REPO/actions/cache/usage" --jq '"cache: \(.active_caches_size_in_bytes) bytes in \(.active_caches_count) entries"'
+          gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
+            --jq '.actions_caches[] | [.id, .ref, .key, (.last_accessed_at // .created_at)] | @tsv' \
+            > "$RUNNER_TEMP/caches.tsv"
+          wc -l "$RUNNER_TEMP/caches.tsv"
 
-      - name: Delete caches unused for 14 days
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+      - name: Delete older generations
         run: |
           set -euo pipefail
-          cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          echo "cutoff=$cutoff"
-          deleted=0
-          while read -r id; do
-            [ -n "$id" ] || continue
-            gh api -X DELETE "repos/$REPO/actions/caches/$id" >/dev/null
-            deleted=$((deleted + 1))
-          done < <(gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
-            --jq ".actions_caches[] | select(.last_accessed_at < \"$cutoff\") | .id")
-          echo "deleted $deleted caches"
+          python3 - "$RUNNER_TEMP/caches.tsv" "$REPO" <<'PY'
+          import collections, os, re, subprocess, sys
 
-      - name: Report usage after pruning
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+          path, repo = sys.argv[1], sys.argv[2]
+          groups = collections.defaultdict(list)
+          for line in open(path, encoding="utf-8"):
+              cid, ref, key, seen = line.rstrip("\n").split("\t")
+              prefix = key
+              while True:
+                  trimmed = re.sub(r"-[0-9a-f]{8}$", "", prefix)
+                  if trimmed == prefix:
+                      break
+                  prefix = trimmed
+              groups[(ref, prefix)].append((seen, cid))
+
+          doomed = []
+          for items in groups.values():
+              items.sort(reverse=True)          # newest access first
+              doomed.extend(cid for _, cid in items[1:])
+
+          print(f"{len(groups)} groups, deleting {len(doomed)} older caches")
+          failed = 0
+          for cid in doomed:
+              result = subprocess.run(
+                  ["gh", "api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cid}"],
+                  capture_output=True, text=True,
+              )
+              if result.returncode == 0:
+                  print(f"deleted {cid}")
+              else:
+                  # 404 means it was recycled while we were looking at it.
+                  print(f"skip {cid}: {result.stderr.strip()[:120]}")
+                  failed += 1
+          if failed:
+              print(f"note: {failed} caches were already gone")
+          PY
+
+      - name: Report usage
         run: |
           set -euo pipefail
-          gh api "repos/$REPO/actions/cache/usage" --jq '"cache: \(.active_caches_size_in_bytes) bytes in \(.active_caches_count) entries"'
+          gh api "repos/$REPO/actions/cache/usage" \
+            --jq '"cache: \(.active_caches_size_in_bytes) bytes in \(.active_caches_count) entries"'

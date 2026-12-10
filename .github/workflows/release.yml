@@ -118,7 +118,7 @@ jobs:
             echo "reusing draft $TAG"
           else
             gh release create "$TAG" --draft --title "JigSmith $TAG" \
-              --generate-notes --verify-tag
+              --notes-file .github/release-notes.md --verify-tag
           fi
 
   build:
@@ -171,11 +171,15 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
-      - name: Cache Rust
+      - name: Cache the crate registry
+        # Tag-scoped caches cannot be reused by the next tag, and the LTO profile
+        # differs from CI, so caching target/ here would only burn the 10 GB
+        # budget; the registry alone still saves the downloads.
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
           key: release-${{ matrix.target }}
+          cache-targets: "false"
           save-if: ${{ github.ref_type == 'tag' }}
 
       - name: Install frontend dependencies
