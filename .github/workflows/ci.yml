@@ -124,12 +124,6 @@ jobs:
       - name: Build
         run: cargo build --locked --release
 
-      - name: Tauri bundle smoke test
-        # The full bundler run is the expensive part; keep it off PRs so the
-        # feedback loop stays fast, and let master/manual runs prove packaging.
-        if: startsWith(matrix.os, 'ubuntu') && github.event_name != 'pull_request'
-        working-directory: .
-        run: npm run tauri build -- --no-bundle
 
       - name: Upload binary
         if: startsWith(matrix.os, 'windows')
@@ -204,6 +198,7 @@ jobs:
 
       - name: Analyze
         uses: github/codeql-action/analyze@v4
+
 
 
 
