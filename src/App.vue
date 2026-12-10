@@ -4,6 +4,7 @@ import { ElButton, ElInputNumber, ElOption, ElSelect, ElSwitch } from "element-p
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import StlViewer from "./components/StlViewer.vue";
+import { locale, localizeNote, setLocale, t } from "./i18n";
 import {
   analyzeStep,
   defaultParams,
@@ -37,7 +38,7 @@ const footprint = computed(() => {
 
 const notes = computed(() => {
   const list = [...(analysis.value?.notes ?? []), ...(stats.value?.notes ?? [])];
-  return [...new Set(list)];
+  return [...new Set(list)].map(localizeNote);
 });
 
 const boardLabel = computed(() => {
@@ -65,8 +66,8 @@ async function loadStep(path: string) {
 async function pickStep() {
   const selected = await open({
     multiple: false,
-    title: "选择 PCB 3D 模型（STEP）",
-    filters: [{ name: "STEP 3D 模型", extensions: ["step", "stp", "STEP", "STP"] }],
+    title: t("dialog.pickTitle"),
+    filters: [{ name: t("dialog.pickFilter"), extensions: ["step", "stp", "STEP", "STP"] }],
   });
   if (typeof selected === "string") await loadStep(selected);
 }
@@ -90,7 +91,7 @@ async function exportStl() {
   if (!stepPath.value || !stats.value) return;
   const base = fileName.value.replace(/\.(step|stp)$/i, "");
   const target = await save({
-    title: "导出治具 STL",
+    title: t("dialog.saveTitle"),
     defaultPath: `${base}-jig.stl`,
     filters: [{ name: "STL", extensions: ["stl"] }],
   });
@@ -106,6 +107,10 @@ async function exportStl() {
   } finally {
     busy.value = false;
   }
+}
+
+function onLocale(next: string) {
+  setLocale(next === "en" ? "en" : "zh");
 }
 
 function fmt(v: number | undefined, digits = 1) {
@@ -132,116 +137,120 @@ onMounted(async () => {
       <img class="logo" src="/logo.svg" alt="JigSmith" />
       <div class="brand">
         <div class="title">JigSmith <span class="zh">治具匠</span></div>
-        <div class="sub">从 PCB 3D 模型，一键生成插件焊接治具</div>
+        <div class="sub">{{ t("app.subtitle") }}</div>
       </div>
       <div class="spacer" />
       <div v-if="stats" class="chips">
-        <span class="chip">外形 {{ fmt(stats.plate_w, 1) }} × {{ fmt(stats.plate_d, 1) }} × {{ fmt(stats.plate_t, 1) }} mm</span>
-        <span class="chip">插件槽 {{ stats.tht_pockets }}</span>
-        <span class="chip">贴片合并槽 {{ stats.smd_pockets }}</span>
-        <span class="chip">≈ {{ fmt(stats.mass_g, 0) }} g</span>
+        <span class="chip">{{ t("chip.size") }} {{ fmt(stats.plate_w, 1) }} × {{ fmt(stats.plate_d, 1) }} × {{ fmt(stats.plate_t, 1) }} mm</span>
+        <span class="chip">{{ t("chip.tht") }} {{ stats.tht_pockets }}</span>
+        <span class="chip">{{ t("chip.smd") }} {{ stats.smd_pockets }}</span>
+        <span class="chip">{{ t("chip.mass", { v: fmt(stats.mass_g, 0) }) }}</span>
       </div>
+      <ElSelect :model-value="locale" size="small" class="lang" style="width: 118px; flex: none" :aria-label="t('lang.label')" @change="onLocale">
+        <ElOption label="简体中文" value="zh" />
+        <ElOption label="English" value="en" />
+      </ElSelect>
     </header>
 
     <main class="body">
       <aside class="sidebar">
         <section class="card">
-          <div class="card-head"><span class="step">1</span> 源模型</div>
+          <div class="card-head"><span class="step">1</span> {{ t("card.source") }}</div>
           <ElButton class="wide" type="primary" plain :loading="busy && !analysis" @click="pickStep">
-            选择 PCB 3D STEP
+            {{ t("btn.pick") }}
           </ElButton>
           <div class="file" :class="{ empty: !stepPath }">
-            {{ fileName || "未选择文件（也可直接把 .step 拖进窗口）" }}
+            {{ fileName || t("file.none") }}
           </div>
           <div v-if="analysis" class="stats-grid">
-            <div><span class="k">板框</span><span class="v">{{ boardLabel }}</span></div>
-            <div><span class="k">实体</span><span class="v">{{ analysis.solids }}</span></div>
-            <div><span class="k">元件</span><span class="v">{{ analysis.components }}</span></div>
-            <div><span class="k">插件 / 贴片</span><span class="v"><b class="tht">{{ analysis.tht }}</b> / <b class="smd">{{ analysis.smd }}</b></span></div>
-            <div><span class="k">板孔</span><span class="v">{{ analysis.holes }}</span></div>
-            <div><span class="k">翻转</span><span class="v">{{ analysis.frame_flipped ? "已把元件面朝下" : "元件面本就朝下" }}</span></div>
+            <div><span class="k">{{ t("stat.board") }}</span><span class="v">{{ boardLabel }}</span></div>
+            <div><span class="k">{{ t("stat.solids") }}</span><span class="v">{{ analysis.solids }}</span></div>
+            <div><span class="k">{{ t("stat.components") }}</span><span class="v">{{ analysis.components }}</span></div>
+            <div><span class="k">{{ t("stat.thtSmd") }}</span><span class="v"><b class="tht">{{ analysis.tht }}</b> / <b class="smd">{{ analysis.smd }}</b></span></div>
+            <div><span class="k">{{ t("stat.holes") }}</span><span class="v">{{ analysis.holes }}</span></div>
+            <div><span class="k">{{ t("stat.flip") }}</span><span class="v">{{ analysis.frame_flipped ? t("stat.flipYes") : t("stat.flipNo") }}</span></div>
           </div>
         </section>
 
         <section class="card">
-          <div class="card-head"><span class="step">2</span> 参数</div>
-          <div class="group-title">让位</div>
+          <div class="card-head"><span class="step">2</span> {{ t("card.params") }}</div>
+          <div class="group-title">{{ t("group.clearance") }}</div>
           <div class="row">
-            <label>板框让位<span class="hint">板子进槽的间隙</span></label>
+            <label>{{ t("param.well") }}<span class="hint">{{ t("param.wellHint") }}</span></label>
             <ElInputNumber v-model="params.wellClearance" :min="0.05" :max="1" :step="0.05" :precision="2" size="small" />
           </div>
           <div class="row">
-            <label>插件让位<span class="hint">插件槽单边余量</span></label>
+            <label>{{ t("param.tht") }}<span class="hint">{{ t("param.thtHint") }}</span></label>
             <ElInputNumber v-model="params.thtClearance" :min="0" :max="1" :step="0.05" :precision="2" size="small" />
           </div>
           <div class="row">
-            <label>贴片让位<span class="hint">合并槽单边余量</span></label>
+            <label>{{ t("param.smd") }}<span class="hint">{{ t("param.smdHint") }}</span></label>
             <ElInputNumber v-model="params.smdClearance" :min="0" :max="1.5" :step="0.05" :precision="2" size="small" />
           </div>
           <div class="row">
-            <label>深度余量<span class="hint">槽底到元件</span></label>
+            <label>{{ t("param.depth") }}<span class="hint">{{ t("param.depthHint") }}</span></label>
             <ElInputNumber v-model="params.depthClearance" :min="0" :max="2" :step="0.1" :precision="2" size="small" />
           </div>
           <div class="row">
-            <label>台阶高度<span class="hint">槽底按此步长取整</span></label>
+            <label>{{ t("param.step") }}<span class="hint">{{ t("param.stepHint") }}</span></label>
             <ElInputNumber v-model="params.depthStep" :min="0.1" :max="5" :step="0.1" :precision="2" size="small" />
           </div>
 
-          <div class="group-title">贴片合并</div>
+          <div class="group-title">{{ t("group.merge") }}</div>
           <div class="row">
-            <label>贴片单层<span class="hint">所有贴片共用一层槽底</span></label>
+            <label>{{ t("param.single") }}<span class="hint">{{ t("param.singleHint") }}</span></label>
             <ElSwitch v-model="params.smdSingleLevel" size="small" />
           </div>
           <div class="row">
-            <label>相邻间距<span class="hint">小于该间距就并槽</span></label>
+            <label>{{ t("param.gap") }}<span class="hint">{{ t("param.gapHint") }}</span></label>
             <ElInputNumber v-model="params.mergeGap" :min="0" :max="6" :step="0.1" :precision="2" size="small" />
           </div>
           <div class="row">
-            <label>并槽最大尺寸<span class="hint">0 = 不限</span></label>
+            <label>{{ t("param.extent") }}<span class="hint">{{ t("param.extentHint") }}</span></label>
             <ElInputNumber v-model="params.mergeExtent" :min="0" :max="60" :step="1" :precision="1" size="small" />
           </div>
           <div class="row">
-            <label>同高判定<span class="hint">单层关闭时才会用到</span></label>
+            <label>{{ t("param.heightTol") }}<span class="hint">{{ t("param.heightTolHint") }}</span></label>
             <ElInputNumber v-model="params.heightTol" :min="0.05" :max="2" :step="0.05" :precision="2" size="small" />
           </div>
 
-          <div class="group-title">板材</div>
+          <div class="group-title">{{ t("group.plate") }}</div>
           <div class="row">
-            <label>外框余量</label>
+            <label>{{ t("param.rim") }}</label>
             <ElInputNumber v-model="params.rim" :min="3" :max="40" :step="1" :precision="1" size="small" />
           </div>
           <div class="row">
-            <label>底部余厚</label>
+            <label>{{ t("param.floor") }}</label>
             <ElInputNumber v-model="params.floor" :min="1" :max="20" :step="0.5" :precision="1" size="small" />
           </div>
           <div class="row">
-            <label>板厚<span class="hint">0 = 按最高元件自动</span></label>
+            <label>{{ t("param.thickness") }}<span class="hint">{{ t("param.thicknessHint") }}</span></label>
             <ElInputNumber v-model="params.thickness" :min="0" :max="60" :step="1" :precision="1" size="small" />
           </div>
           <div class="row">
-            <label>取板缺口</label>
+            <label>{{ t("param.notch") }}</label>
             <ElSwitch v-model="params.notch" size="small" />
           </div>
           <div class="row">
-            <label>元件面<span class="hint">自动判定不准时手动指定</span></label>
-            <ElSelect v-model="params.componentSide" size="small" style="width: 108px">
-              <ElOption label="自动" value="auto" />
-              <ElOption label="元件在上" value="top" />
-              <ElOption label="元件在下" value="bottom" />
+            <label>{{ t("param.side") }}<span class="hint">{{ t("param.sideHint") }}</span></label>
+            <ElSelect v-model="params.componentSide" size="small" style="width: 118px">
+              <ElOption :label="t('side.auto')" value="auto" />
+              <ElOption :label="t('side.top')" value="top" />
+              <ElOption :label="t('side.bottom')" value="bottom" />
             </ElSelect>
           </div>
         </section>
 
         <section class="card actions">
           <ElButton class="wide" type="primary" :loading="busy" :disabled="!stepPath" @click="generate">
-            {{ stats ? "重新生成" : "生成治具" }}
+            {{ stats ? t("btn.regenerate") : t("btn.generate") }}
           </ElButton>
-          <ElButton class="wide" :disabled="!stats || busy" @click="exportStl">导出 STL</ElButton>
+          <ElButton class="wide" :disabled="!stats || busy" @click="exportStl">{{ t("btn.export") }}</ElButton>
           <div v-if="error" class="error">{{ error }}</div>
         </section>
 
         <section v-if="notes.length" class="card notes">
-          <div class="card-head"><span class="step">!</span> 提示</div>
+          <div class="card-head"><span class="step">!</span> {{ t("card.notes") }}</div>
           <ul>
             <li v-for="(n, i) in notes" :key="i">{{ n }}</li>
           </ul>
@@ -252,22 +261,22 @@ onMounted(async () => {
         <StlViewer ref="viewer" :stl-path="stlPath" :footprint="footprint" />
         <div class="stage-bar">
           <template v-if="stats">
-            <span><b class="tht">{{ stats.tht }}</b> 个插件元件 → <b>{{ stats.tht_pockets }}</b> 个精密槽</span>
+            <span><b class="tht">{{ stats.tht }}</b> {{ t("stage.thtParts") }} <b>{{ stats.tht_pockets }}</b> {{ t("stage.thtPockets") }}</span>
             <span class="dot">·</span>
-            <span><b class="smd">{{ stats.smd }}</b> 个贴片元件 → <b>{{ stats.smd_pockets }}</b> 个合并槽</span>
+            <span><b class="smd">{{ stats.smd }}</b> {{ t("stage.smdParts") }} <b>{{ stats.smd_pockets }}</b> {{ t("stage.smdPockets") }}</span>
             <span class="dot">·</span>
-            <span>{{ stats.triangles.toLocaleString() }} 三角面</span>
+            <span>{{ stats.triangles.toLocaleString(locale === "zh" ? "zh-CN" : "en-US") }} {{ t("stage.triangles") }}</span>
           </template>
           <template v-else-if="analysis">
-            <span class="tht">绿 = 插件（逐个精密开槽）</span>
+            <span class="tht">{{ t("stage.legendTht") }}</span>
             <span class="dot">·</span>
-            <span class="smd">橙 = 贴片（同高相邻合并）</span>
+            <span class="smd">{{ t("stage.legendSmd") }}</span>
           </template>
           <template v-else>
-            <span>等待载入 STEP 模型</span>
+            <span>{{ t("stage.waiting") }}</span>
           </template>
           <div class="spacer" />
-          <button class="link" @click="viewer?.resetView()">重置视角</button>
+          <button class="link" @click="viewer?.resetView()">{{ t("stage.reset") }}</button>
         </div>
       </section>
     </main>

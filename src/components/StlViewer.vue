@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { t } from "../i18n";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
@@ -122,7 +123,7 @@ function showStl(path: string) {
   const s = scene.value;
   if (!s) return;
   status.value = "loading";
-  message.value = "正在载入模型…";
+  message.value = t("viewer.loading");
   const url = convertFileSrc(path) + "?t=" + Date.now();
   new STLLoader().load(
     url,
@@ -171,7 +172,7 @@ function showStl(path: string) {
     undefined,
     (err) => {
       status.value = "error";
-      message.value = "模型载入失败：" + String(err);
+      message.value = t("viewer.loadFailed") + String(err);
     },
   );
 }
