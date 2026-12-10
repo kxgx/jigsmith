@@ -187,7 +187,9 @@ jobs:
 
       - name: Verify the lockfile resolves without changes
         working-directory: src-tauri
-        run: cargo metadata --locked --format-version 1 > /dev/null
+        # bash on every runner: `> /dev/null` is not PowerShell.
+        shell: bash
+        run: cargo metadata --locked --format-version 1 >/dev/null
 
       - name: Build and attach to the draft release
         uses: tauri-apps/tauri-action@v1
