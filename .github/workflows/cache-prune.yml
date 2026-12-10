@@ -1,0 +1,53 @@
+name: Cache prune
+
+# The repository has a 10 GB Actions cache budget. Three Rust target caches plus
+# the npm caches sit around 5 GB; stale keys (an old Cargo.lock hash, an old
+# branch) otherwise push the total over the limit and evict the caches that are
+# actually in use. This job deletes caches nobody has read for two weeks.
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  prune:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Report current usage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/cache/usage" --jq '"cache: \(.active_caches_size_in_bytes) bytes in \(.active_caches_count) entries"'
+
+      - name: Delete caches unused for 14 days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          echo "cutoff=$cutoff"
+          deleted=0
+          while read -r id; do
+            [ -n "$id" ] || continue
+            gh api -X DELETE "repos/$REPO/actions/caches/$id" >/dev/null
+            deleted=$((deleted + 1))
+          done < <(gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
+            --jq ".actions_caches[] | select(.last_accessed_at < \"$cutoff\") | .id")
+          echo "deleted $deleted caches"
+
+      - name: Report usage after pruning
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/cache/usage" --jq '"cache: \(.active_caches_size_in_bytes) bytes in \(.active_caches_count) entries"'
