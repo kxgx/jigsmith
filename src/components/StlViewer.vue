@@ -22,6 +22,21 @@ const scene = shallowRef<THREE.Scene | null>(null);
 const camera = shallowRef<THREE.PerspectiveCamera | null>(null);
 const controls = shallowRef<OrbitControls | null>(null);
 const content = shallowRef<THREE.Group | null>(null);
+const gizmoRef = shallowRef<THREE.Group | null>(null);
+
+function disposeGizmo() {
+  const g = gizmoRef.value;
+  if (!g) return;
+  g.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+    if (Array.isArray(material)) material.forEach((m) => m.dispose());
+    else material?.dispose();
+  });
+  scene.value?.remove(g);
+  gizmoRef.value = null;
+}
 let observer: ResizeObserver | null = null;
 let frame = 0;
 
@@ -79,6 +94,7 @@ function showFootprint() {
   const s = scene.value;
   if (!s || !props.footprint) return;
   disposeContent();
+  disposeGizmo();
   const group = new THREE.Group();
   const { board, parts } = props.footprint;
   const outline = new THREE.LineSegments(
@@ -127,13 +143,26 @@ function showStl(path: string) {
       geometry.computeBoundingBox();
       const box = geometry.boundingBox ?? new THREE.Box3();
       const size = box.getSize(new THREE.Vector3());
-      const grid = buildGrid(Math.max(size.x, size.y) * 1.6);
-      grid.position.z = box.min.z - 0.02;
-      group.add(grid);
+      const center = box.getCenter(new THREE.Vector3());
+
+      // The grid and the axes are scenery: they sit under the part, centred on
+      // it, and are kept out of the camera fit so the part fills the view.
+      disposeGizmo();
+      const gizmo = new THREE.Group();
+      const grid = buildGrid(Math.max(size.x, size.y) * 1.35);
+      grid.position.set(center.x, center.y, box.min.z - 0.02);
+      gizmo.add(grid);
+      const axes = new THREE.AxesHelper(Math.max(size.x, size.y) * 0.35);
+      axes.position.set(box.min.x, box.min.y, box.min.z);
+      (axes.material as THREE.Material).transparent = true;
+      (axes.material as THREE.Material).opacity = 0.75;
+      gizmo.add(axes);
+      s.add(gizmo);
+      gizmoRef.value = gizmo;
+
       s.add(group);
       content.value = group;
-      const box2 = new THREE.Box3().setFromObject(group);
-      fitCamera(box2);
+      fitCamera(box.clone());
       status.value = "ready";
       message.value = "";
     },
@@ -204,6 +233,7 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(frame);
   observer?.disconnect();
   disposeContent();
+  disposeGizmo();
   controls.value?.dispose();
   renderer.value?.dispose();
 });
@@ -278,3 +308,4 @@ watch(
   line-height: 1.6;
 }
 </style>
+
