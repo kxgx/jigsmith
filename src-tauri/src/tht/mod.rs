@@ -426,6 +426,51 @@ fn write_stl(mesh: &kernel::Mesh, path: &PathBuf) -> Result<(), String> {
     std::fs::write(path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
+/// A directory JigSmith can actually write this preview into.
+///
+/// The app cache lives under `%LOCALAPPDATA%\cn.local.jigsmith`, which a
+/// restricted token (SmartScreen's "run anyway", an antivirus jail, a locked
+/// down profile) cannot write. Falling back to a temp folder and then to the
+/// exe's own folder keeps generation working there, and the folder is added to
+/// the asset protocol's scope so the preview can still be loaded.
+fn writable_dir(app: &tauri::AppHandle) -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = app.path().app_cache_dir() {
+        candidates.push(dir);
+    }
+    candidates.push(std::env::temp_dir().join("JigSmith"));
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("JigSmithData"));
+        }
+    }
+    for dir in candidates {
+        if std::fs::create_dir_all(&dir).is_err() {
+            continue;
+        }
+        let probe = dir.join(".jigsmith-write-test");
+        let ok = std::fs::write(&probe, b"x").is_ok();
+        let _ = std::fs::remove_file(&probe);
+        if ok {
+            return dir;
+        }
+    }
+    std::env::temp_dir()
+}
+
+/// Write the preview STL somewhere writable and let the webview read it.
+fn write_preview(app: &tauri::AppHandle, mesh: &kernel::Mesh) -> Result<String, String> {
+    let dir = writable_dir(app);
+    let stl = dir.join("jigsmith-preview.stl");
+    write_stl(mesh, &stl).map_err(|e| {
+        format!(
+            "无法写入预览文件（%LOCALAPPDATA% 和临时目录都被拒绝）。\n{e}\n请把 JigSmith 放到自己的用户目录下再运行。"
+        )
+    })?;
+    let _ = app.asset_protocol_scope().allow_directory(&dir, false);
+    Ok(stl.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub async fn analyze_step(engine: tauri::State<'_, Engine>, path: String) -> Result<Analysis, String> {
     engine.with_parsed(&path, |parsed| {
@@ -473,13 +518,7 @@ pub async fn generate_fixture(
 ) -> Result<FixtureStats, String> {
     let (design, mut stats) = engine.with_parsed(&path, |parsed| build_design(parsed, &params))?;
     let built = kernel::build(&design.plate);
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("no cache directory: {e}"))?;
-    let stl = dir.join("jigsmith-preview.stl");
-    write_stl(&built.mesh, &stl)?;
-    stats.stl_path = stl.to_string_lossy().to_string();
+    stats.stl_path = write_preview(&app, &built.mesh)?;
     Ok(stats)
 }
 
@@ -495,15 +534,9 @@ pub async fn save_fixture(
     let built = kernel::build(&design.plate);
     let target_path = PathBuf::from(&target);
     write_stl(&built.mesh, &target_path)?;
-    // Keep the preview where the asset protocol may read it: exporting must not
-    // point the viewer at a folder outside its scope.
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("no cache directory: {e}"))?;
-    let preview = dir.join("jigsmith-preview.stl");
-    write_stl(&built.mesh, &preview)?;
-    stats.stl_path = preview.to_string_lossy().to_string();
+    // Keep the preview where the webview may read it: exporting must not point
+    // the viewer at a folder outside the asset protocol's scope.
+    stats.stl_path = write_preview(&app, &built.mesh)?;
     stats.saved_path = Some(target.clone());
     if !target_path
         .extension()
