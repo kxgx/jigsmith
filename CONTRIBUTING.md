@@ -1,31 +1,34 @@
-**简体中文** · [English](CONTRIBUTING.en.md)
+# Contributing
 
-# 贡献指南
+[简体中文](CONTRIBUTING.zh-CN.md)
 
-感谢你愿意改进 JigSmith 治具匠。这个仓库的改动流程和代码约定如下。
+Thanks for improving JigSmith. Here is how changes and releases work in this
+repository.
 
-## 环境
+## Requirements
 
-| 依赖 | 版本 |
+| Dependency | Version |
 |---|---|
-| Rust | ≥ 1.100（stable，Windows 用 MSVC toolchain） |
+| Rust | ≥ 1.100 (stable; MSVC toolchain on Windows) |
 | Node.js | ≥ 22 |
-| WebView2 | Windows 10/11 自带 |
+| WebView2 | ships with Windows 10/11 |
 
-首次构建会编译 `solidcore` 几何内核，约 10–20 分钟；之后增量编译很快。
+The first build compiles the `solidcore` geometry kernel and takes 10–20 minutes;
+incremental builds are fast.
 
-## 开发
+## Development
 
 ```bash
 npm ci
-npm run tauri dev          # 开发模式（前端热更新）
+npm run tauri dev          # development, with frontend hot reload
 ```
 
-只改前端时也可以 `npm run dev`，但 Tauri 的命令（读写 STEP、生成 STL）需要桌面壳。
+Frontend-only work can use `npm run dev`, but the Tauri commands (reading STEP,
+writing STL) need the desktop shell.
 
-## 检查
+## Checks
 
-提交前请确认这一组命令通过（CI 会再跑一遍）：
+Before pushing, make sure this set passes (CI runs it again):
 
 ```bash
 cd src-tauri
@@ -36,39 +39,41 @@ cd ..
 npm run build
 ```
 
-Windows 下如果 `esbuild` 报临时文件被拒，可以把 `TEMP`/`TMP` 指到一个可写目录再跑
-`npm run build`。
+On Windows, if `esbuild` fails to delete a temp file, point `TEMP`/`TMP` at a
+writable directory before `npm run build`.
 
-## 提交信息
+## Commit messages
 
-使用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，
-scope 说明见 [AGENTS.md](AGENTS.md#提交信息)。AI 参与的提交必须带 `Assisted-by`
-footer。
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/); the
+scopes are listed in [AGENTS.md](AGENTS.md) (Chinese only). AI-assisted
+commits must carry an `Assisted-by` footer.
 
-## 分支与 PR
+## Branches and PRs
 
-- 从 `master` 切分支，命名 `feat/...`、`fix/...`、`chore/...`；
-- PR 描述写清：改了什么、为什么、怎么验证（贴命令输出或截图）；
-- 涉及这些路径需要维护者 review：`.github/**`、`src-tauri/**`、依赖清单（见
-  [CODEOWNERS](.github/CODEOWNERS)）；
-- 不要为了过 CI 而放宽检查（例如给 `clippy` 加 `allow`、给审计加忽略），除非在 PR
-  里说明原因并得到同意。
+- Branch off `master`, name it `feat/...`, `fix/...` or `chore/...`;
+- Describe the change, the reason and how you verified it (command output or a
+  screenshot);
+- These paths need a maintainer review: `.github/**`, `src-tauri/**` and the
+  dependency manifests (see [CODEOWNERS](.github/CODEOWNERS));
+- Do not loosen checks to make CI pass (adding `allow` to clippy, ignoring
+  advisories, …) unless the PR explains why and a maintainer agrees.
 
-## 发布
+## Release
 
-1. 三处版本号同步修改：`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、
-   `package.json`；
-2. 提交、推送 `master`，等 CI 全绿；
-3. 打 tag 并推送：
+1. Bump the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
+   `package.json`;
+2. Push to `master` and wait for CI to be green;
+3. Tag and push:
 
    ```bash
    git tag -a v0.1.0 -m "JigSmith 0.1.0"
    git push origin v0.1.0
    ```
 
-4. `release.yml` 会校验 tag 与版本号一致，构建 Windows / Linux / macOS（arm64 + x64）
-   安装包，生成 `SHA256SUMS.txt` 与构建来源证明，然后发布草稿 Release。
+4. `release.yml` verifies that the tag matches the versions, builds Windows /
+   Linux / macOS (arm64 and x64) installers, writes `SHA256SUMS.txt`, attests the
+   build provenance and publishes a draft release.
 
-发布产物目前**未签名**：Windows SmartScreen 与 macOS Gatekeeper 会提示未知发布者。
-下载后用 `sha256sum -c SHA256SUMS.txt` 与 `gh attestation verify <file> --repo kxgx/jigsmith`
-核对来源。
+The installers are **unsigned**: Windows SmartScreen and macOS Gatekeeper will
+warn. Verify downloads with `sha256sum -c SHA256SUMS.txt` and
+`gh attestation verify <file> --repo kxgx/jigsmith`.

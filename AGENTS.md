@@ -1,9 +1,7 @@
-**简体中文** · [English](AGENTS.en.md)
-
 # Agent instructions
 
 本文件约束 AI 代理（以及使用 AI 代理的贡献者）在本仓库内的工作方式。开始改动前请先读
-[CONTRIBUTING.md](CONTRIBUTING.md)。
+[CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。
 
 ## 提交信息
 
@@ -16,7 +14,7 @@
 | `ui` | `src/**` 前端与 three.js 预览 |
 | `ci` | `.github/**` 工作流、依赖升级、发布流程 |
 | `deps` | `Cargo.toml` / `Cargo.lock` / `package.json` / `package-lock.json` |
-| `docs` | `README.md`、`docs/**`、`SECURITY.md`、`CONTRIBUTING.md` |
+| `docs` | `README*.md`、`docs/**`、`SECURITY*.md`、`CONTRIBUTING*.md`、`AGENTS.md` |
 | `release` | tag、版本号、安装包相关 |
 
 示例：
@@ -51,7 +49,7 @@ Assisted-by: DeepSeek V4 via DeepSeek Harness
 
 ## 项目约定
 
-- **语言**：代码注释与标识符用英文；用户界面文案与文档以简体中文为主，英文镜像（README.en.md、AGENTS.en.md、CONTRIBUTING.en.md、SECURITY.en.md）必须同步更新。
+- **语言**：代码注释与标识符用英文。文档沿用上游 Mason 的命名：`README.md` 是英文默认版，`README.zh-CN.md` / `README.ja.md` / `README.ko.md` 是对应语言版本；`CONTRIBUTING.md` 与 `SECURITY.md` 是英文默认版，`*.zh-CN.md` 是中文镜像。改文档时各语言版本同步更新；`AGENTS.md` 只有中文版。
 - **格式与检查**：改动必须通过
   `cargo fmt --all --check`、`cargo clippy --locked --all-targets -- -D warnings`、
   `cargo test --locked --release --lib`、`npm run build`。CI 会再验一遍。

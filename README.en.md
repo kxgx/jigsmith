@@ -7,9 +7,7 @@
 **Turn a PCB 3D model into a 3D-printable through-hole soldering fixture**
 *STEP assembly parsing · real B-rep booleans · live three.js preview · no cloud*
 
-[简体中文](README.md) · **English**
-
-[🐛 Issues](https://github.com/kxgx/jigsmith/issues) · [📝 Releases](https://github.com/kxgx/jigsmith/releases) · [📄 License](./LICENSE)
+[简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [🐛 Issues](https://github.com/kxgx/jigsmith/issues) · [📝 Releases](https://github.com/kxgx/jigsmith/releases) · [📄 License](./LICENSE)
 
 [![CI](https://github.com/kxgx/jigsmith/actions/workflows/ci.yml/badge.svg)](https://github.com/kxgx/jigsmith/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3E7D62.svg)](./LICENSE)
