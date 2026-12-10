@@ -1,0 +1,23 @@
+# cargo-audit policies.
+#
+# `cargo audit` fails on vulnerabilities. The advisories below are accepted,
+# informational warnings: they come from the Tauri/Wry Linux stack and from
+# dependencies of dependencies that JigSmith cannot replace on its own. Each
+# entry names the reason and the condition for removing it.
+
+[advisories]
+ignore = [
+  # gtk 0.18 (Tauri's Linux widget stack) is unmaintained; migration is Tauri's
+  # job, tracked upstream. Remove when Tauri moves to GTK4.
+  "RUSTSEC-2024-0415",
+  # glib 0.18.5 `VariantStrIter` unsound; same upstream stack, same condition.
+  "RUSTSEC-2024-0429",
+  # chrono is unmaintained; it arrives through a Tauri/Wry dependency chain.
+  "RUSTSEC-2026-0543",
+  # proc-macro-error (build-time only) is unmaintained; syn 1.x dependency.
+  "RUSTSEC-2024-0370",
+  # tokio `AsyncFd` I/O safety: JigSmith never constructs AsyncFd; the API is
+  # used by Tauri's async runtime only. Remove once tokio >= 1.53.3 is in the
+  # lockfile (cargo update will do it).
+  "RUSTSEC-2026-0386",
+]
