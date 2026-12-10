@@ -2,6 +2,8 @@
 
 <img src="./public/logo.svg" height="64" alt="JigSmith logo" />
 
+**简体中文** · [English](README.en.md)
+
 # JigSmith 治具匠
 
 **从 PCB 3D 模型，一键生成可 3D 打印的插件（THT）焊接治具**
@@ -233,14 +235,3 @@ A：当前是单面治具：只处理朝下的那一面，另一面的元件会�
 如果这个工具帮你省了几个小时，欢迎给个 ⭐
 
 </div>
-
-
-
-
-
-
-
-
-
-
-

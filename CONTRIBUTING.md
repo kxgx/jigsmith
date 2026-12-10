@@ -1,3 +1,5 @@
+**简体中文** · [English](CONTRIBUTING.en.md)
+
 # 贡献指南
 
 感谢你愿意改进 JigSmith 治具匠。这个仓库的改动流程和代码约定如下。

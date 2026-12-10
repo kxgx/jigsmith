@@ -1,3 +1,5 @@
+**简体中文** · [English](AGENTS.en.md)
+
 # Agent instructions
 
 本文件约束 AI 代理（以及使用 AI 代理的贡献者）在本仓库内的工作方式。开始改动前请先读
@@ -49,7 +51,7 @@ Assisted-by: DeepSeek V4 via DeepSeek Harness
 
 ## 项目约定
 
-- **语言**：代码注释与标识符用英文，用户界面文案、README 与 `docs/**` 用简体中文。
+- **语言**：代码注释与标识符用英文；用户界面文案与文档以简体中文为主，英文镜像（README.en.md、AGENTS.en.md、CONTRIBUTING.en.md、SECURITY.en.md）必须同步更新。
 - **格式与检查**：改动必须通过
   `cargo fmt --all --check`、`cargo clippy --locked --all-targets -- -D warnings`、
   `cargo test --locked --release --lib`、`npm run build`。CI 会再验一遍。
