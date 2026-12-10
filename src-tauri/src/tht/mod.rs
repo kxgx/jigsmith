@@ -152,7 +152,11 @@ impl Frame {
     }
     fn point(&self, p: [f64; 3]) -> [f64; 2] {
         let x = p[0] - self.cx;
-        let y = if self.flip { self.cy - p[1] } else { p[1] - self.cy };
+        let y = if self.flip {
+            self.cy - p[1]
+        } else {
+            p[1] - self.cy
+        };
         [x, y]
     }
 }
@@ -207,9 +211,17 @@ impl ParamsDto {
             smd_clearance: self.smd_clearance.max(0.0),
             tht_clearance: self.tht_clearance.max(0.0),
             depth_clearance: self.depth_clearance.max(0.0),
-            depth_step: if self.depth_step > 0.0 { self.depth_step } else { 0.01 },
+            depth_step: if self.depth_step > 0.0 {
+                self.depth_step
+            } else {
+                0.01
+            },
             merge_gap: self.merge_gap.max(0.0),
-            merge_extent: self.merge_extent.max(2.0),
+            merge_extent: if self.merge_extent <= 0.0 {
+                0.0
+            } else {
+                self.merge_extent.max(2.0)
+            },
             smd_single_level: self.smd_single_level,
             height_tol: self.height_tol.max(0.01),
             rim: self.rim.max(2.0),
@@ -286,8 +298,7 @@ pub struct FixtureStats {
 // ---------------------------------------------------------------------------
 
 fn board_and_parts(parsed: &Parsed) -> Result<(usize, Frame, Vec<usize>), String> {
-    let idx = detect_board(&parsed.solids)
-        .ok_or("没有找到板体：这个 STEP 里没有又薄又大的实体")?;
+    let idx = detect_board(&parsed.solids).ok_or("没有找到板体：这个 STEP 里没有又薄又大的实体")?;
     let board = parsed.solids[idx].bounds;
     let others: Vec<usize> = (0..parsed.solids.len()).filter(|i| *i != idx).collect();
     let comps: Vec<SolidBox> = others.iter().map(|i| parsed.solids[*i].bounds).collect();
@@ -310,7 +321,10 @@ fn holes_for(parsed: &Parsed, board_idx: usize, frame: &Frame) -> Vec<[f64; 2]> 
         }
         let p = frame.point(cyl.center);
         let key = ((p[0] * 100.0).round(), (p[1] * 100.0).round());
-        if !out.iter().any(|(q, _)| ((q[0] * 100.0).round(), (q[1] * 100.0).round()) == key) {
+        if !out
+            .iter()
+            .any(|(q, _)| ((q[0] * 100.0).round(), (q[1] * 100.0).round()) == key)
+        {
             out.push((p, cyl.radius));
         }
     }
@@ -321,7 +335,8 @@ fn holes_for(parsed: &Parsed, board_idx: usize, frame: &Frame) -> Vec<[f64; 2]> 
 /// (footprint, how deep it reaches below the board face, how close it comes —
 /// negative when the part runs through the board).
 fn component_parts(parsed: &Parsed, frame: &Frame, others: &[usize]) -> Vec<(Rect, f64, f64)> {
-    let mut merged: std::collections::HashMap<u32, (Rect, f64, f64)> = std::collections::HashMap::new();
+    let mut merged: std::collections::HashMap<u32, (Rect, f64, f64)> =
+        std::collections::HashMap::new();
     for &i in others {
         let s = &parsed.solids[i];
         let (x0, x1) = frame.x(&s.bounds);
@@ -344,7 +359,10 @@ fn component_parts(parsed: &Parsed, frame: &Frame, others: &[usize]) -> Vec<(Rec
     out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
     out
 }
-fn build_design(parsed: &Parsed, params: &ParamsDto) -> Result<(recipe::Design, FixtureStats), String> {
+fn build_design(
+    parsed: &Parsed,
+    params: &ParamsDto,
+) -> Result<(recipe::Design, FixtureStats), String> {
     let (board_idx, frame, others) = board_and_parts(parsed)?;
     let board = parsed.solids[board_idx].bounds;
     let size = board.size();
@@ -362,7 +380,6 @@ fn build_design(parsed: &Parsed, params: &ParamsDto) -> Result<(recipe::Design, 
         &params.to_recipe(),
     );
 
-    let built = kernel::build(&design.plate);
     let mut notes = parsed.notes.clone();
     notes.extend(design.notes.clone());
     let stats = FixtureStats {
@@ -378,14 +395,39 @@ fn build_design(parsed: &Parsed, params: &ParamsDto) -> Result<(recipe::Design, 
         smd_pockets: design.smd_pockets,
         tht_pockets: design.tht_pockets,
         holes: design.holes,
-        triangles: built.mesh.triangles.len(),
-        volume_mm3: built.mesh.volume().abs(),
-        mass_g: built.mesh.volume().abs() * 1.24 / 1000.0,
+        // Filled from the one mesh the caller builds (see mesh_stats).
+        triangles: 0,
+        volume_mm3: 0.0,
+        mass_g: 0.0,
         stl_path: String::new(),
         saved_path: None,
         notes,
     };
     Ok((design, stats))
+}
+
+/// Cut the design once and fold the kernel's own notes into the stats.
+fn mesh_stats(design: &recipe::Design, stats: &mut FixtureStats) -> Result<kernel::Mesh, String> {
+    let built = kernel::build(&design.plate);
+    stats.notes.extend(built.notes.iter().cloned());
+    if built.skipped > 0 {
+        stats
+            .notes
+            .push(format!("{} 个槽被跳过（越界或退化）", built.skipped));
+    }
+    if built.mesh.triangles.is_empty() {
+        let why = if built.notes.is_empty() {
+            "内核没有产出任何三角面".to_string()
+        } else {
+            built.notes.join("；")
+        };
+        return Err(format!("生成失败：{why}"));
+    }
+    stats.triangles = built.mesh.triangles.len();
+    let volume = built.mesh.volume().abs();
+    stats.volume_mm3 = volume;
+    stats.mass_g = volume * 1.24 / 1000.0;
+    Ok(built.mesh)
 }
 
 /// Build a fixture straight from a STEP path (used by the CLI example).
@@ -401,7 +443,10 @@ pub fn design_from_step(
         solids = flat
             .into_iter()
             .enumerate()
-            .map(|(i, bounds)| PlacedSolid { bounds, component: i as u32 })
+            .map(|(i, bounds)| PlacedSolid {
+                bounds,
+                component: i as u32,
+            })
             .collect();
         notes.extend(flat_notes);
     }
@@ -415,12 +460,21 @@ pub fn design_from_step(
 /// Mesh a design and write it as STL; returns the triangle count.
 pub fn save_design_stl(design: &recipe::Design, out: &str) -> Result<usize, String> {
     let built = kernel::build(&design.plate);
+    if built.mesh.triangles.is_empty() {
+        let why = if built.notes.is_empty() {
+            "内核没有产出三角面".to_string()
+        } else {
+            built.notes.join("；")
+        };
+        return Err(format!("生成失败：{why}"));
+    }
     write_stl(&built.mesh, &PathBuf::from(out))?;
     Ok(built.mesh.triangles.len())
 }
 fn write_stl(mesh: &kernel::Mesh, path: &PathBuf) -> Result<(), String> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
     let bytes = mesh.to_stl("JigSmith");
     std::fs::write(path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
@@ -459,12 +513,28 @@ fn writable_dir(app: &tauri::AppHandle) -> PathBuf {
 }
 
 /// Write the preview STL somewhere writable and let the webview read it.
+///
+/// The name carries a stamp: the viewer reloads on a changed path, and a fixed
+/// name would leave the old geometry on screen after "generate" again.
 fn write_preview(app: &tauri::AppHandle, mesh: &kernel::Mesh) -> Result<String, String> {
     let dir = writable_dir(app);
-    let stl = dir.join("jigsmith-preview.stl");
+    // Drop any earlier preview, so the folder does not grow without bound.
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("jigsmith-preview-") && name.ends_with(".stl") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let stl = dir.join(format!("jigsmith-preview-{stamp}.stl"));
     write_stl(mesh, &stl).map_err(|e| {
         format!(
-            "无法写入预览文件（%LOCALAPPDATA% 和临时目录都被拒绝）。\n{e}\n请把 JigSmith 放到自己的用户目录下再运行。"
+            "无法写入预览文件（应用数据目录、%TEMP% 和 exe 同目录都被拒绝）。\n{e}\n请把 JigSmith 放到自己的用户目录下再运行。"
         )
     })?;
     let _ = app.asset_protocol_scope().allow_directory(&dir, false);
@@ -472,7 +542,10 @@ fn write_preview(app: &tauri::AppHandle, mesh: &kernel::Mesh) -> Result<String, 
 }
 
 #[tauri::command]
-pub async fn analyze_step(engine: tauri::State<'_, Engine>, path: String) -> Result<Analysis, String> {
+pub async fn analyze_step(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+) -> Result<Analysis, String> {
     engine.with_parsed(&path, |parsed| {
         let (board_idx, frame, others) = board_and_parts(parsed)?;
         let board = parsed.solids[board_idx].bounds;
@@ -517,8 +590,8 @@ pub async fn generate_fixture(
     params: ParamsDto,
 ) -> Result<FixtureStats, String> {
     let (design, mut stats) = engine.with_parsed(&path, |parsed| build_design(parsed, &params))?;
-    let built = kernel::build(&design.plate);
-    stats.stl_path = write_preview(&app, &built.mesh)?;
+    let mesh = mesh_stats(&design, &mut stats)?;
+    stats.stl_path = write_preview(&app, &mesh)?;
     Ok(stats)
 }
 
@@ -531,19 +604,21 @@ pub async fn save_fixture(
     params: ParamsDto,
 ) -> Result<FixtureStats, String> {
     let (design, mut stats) = engine.with_parsed(&path, |parsed| build_design(parsed, &params))?;
-    let built = kernel::build(&design.plate);
+    let mesh = mesh_stats(&design, &mut stats)?;
     let target_path = PathBuf::from(&target);
-    write_stl(&built.mesh, &target_path)?;
+    write_stl(&mesh, &target_path)?;
     // Keep the preview where the webview may read it: exporting must not point
     // the viewer at a folder outside the asset protocol's scope.
-    stats.stl_path = write_preview(&app, &built.mesh)?;
+    stats.stl_path = write_preview(&app, &mesh)?;
     stats.saved_path = Some(target.clone());
     if !target_path
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase() == "stl")
         .unwrap_or(false)
     {
-        stats.notes.push("已保存为 STL（JigSmith 目前只导出 STL）".into());
+        stats
+            .notes
+            .push("已保存为 STL（JigSmith 目前只导出 STL）".into());
     }
     Ok(stats)
 }
@@ -576,15 +651,14 @@ pub fn report(path: &str) -> Result<StepReport, String> {
         solids = flat
             .into_iter()
             .enumerate()
-            .map(|(i, bounds)| PlacedSolid { bounds, component: i as u32 })
+            .map(|(i, bounds)| PlacedSolid {
+                bounds,
+                component: i as u32,
+            })
             .collect();
         notes.extend(flat_notes);
     }
-    let parsed = Parsed {
-        doc,
-        solids,
-        notes,
-    };
+    let parsed = Parsed { doc, solids, notes };
     let (idx, frame, others) = board_and_parts(&parsed)?;
     let board = parsed.solids[idx].bounds;
     let size = board.size();
@@ -594,7 +668,9 @@ pub fn report(path: &str) -> Result<StepReport, String> {
     let tht = comps.iter().filter(|c| c.tht).count();
     let mut notes = parsed.notes;
     if !frame.flip {
-        notes.push("components sit on the board's underside; the plate was built without flipping".into());
+        notes.push(
+            "components sit on the board's underside; the plate was built without flipping".into(),
+        );
     }
     Ok(StepReport {
         solids: parsed.solids.len(),
@@ -607,20 +683,3 @@ pub fn report(path: &str) -> Result<StepReport, String> {
         notes,
     })
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

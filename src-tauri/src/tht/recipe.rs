@@ -254,7 +254,10 @@ pub fn design(board: Board, parts: &[(Rect, f64, f64)], holes: &[[f64; 2]], p: &
     } else {
         let mut buckets: Vec<(f64, Vec<&Component>)> = Vec::new();
         for c in &smd {
-            match buckets.iter_mut().find(|(b, _)| (b - c.bucket).abs() < 1e-6) {
+            match buckets
+                .iter_mut()
+                .find(|(b, _)| (b - c.bucket).abs() < 1e-6)
+            {
                 Some((_, v)) => v.push(c),
                 None => buckets.push((c.bucket, vec![c])),
             }
@@ -428,8 +431,3 @@ mod tests {
         assert!(d.plate.pockets.len() >= 2);
     }
 }
-
-
-
-
-

@@ -336,7 +336,9 @@ fn parse_entity(body: &[u8], b: &mut Builder) -> Option<u32> {
     let mut id: u32 = 0;
     let id_start = i;
     while i < body.len() && body[i].is_ascii_digit() {
-        id = id.saturating_mul(10).saturating_add((body[i] - b'0') as u32);
+        id = id
+            .saturating_mul(10)
+            .saturating_add((body[i] - b'0') as u32);
         i += 1;
     }
     if i == id_start {
@@ -353,7 +355,9 @@ fn parse_entity(body: &[u8], b: &mut Builder) -> Option<u32> {
         i += 1;
     }
     let kw_start = i;
-    while i < body.len() && (body[i].is_ascii_uppercase() || body[i].is_ascii_digit() || body[i] == b'_') {
+    while i < body.len()
+        && (body[i].is_ascii_uppercase() || body[i].is_ascii_digit() || body[i] == b'_')
+    {
         i += 1;
     }
     let kw = keyword_id(&body[kw_start..i]);
@@ -398,7 +402,13 @@ fn parse_entity(body: &[u8], b: &mut Builder) -> Option<u32> {
                 let mut j = i + 1;
                 while j < body.len() {
                     let d = body[j];
-                    if d.is_ascii_digit() || d == b'.' || d == b'-' || d == b'+' || d == b'e' || d == b'E' {
+                    if d.is_ascii_digit()
+                        || d == b'.'
+                        || d == b'-'
+                        || d == b'+'
+                        || d == b'e'
+                        || d == b'E'
+                    {
                         // Only keep a sign/exponent marker when it really continues a number.
                         if (d == b'-' || d == b'+') && !matches!(body[j - 1], b'e' | b'E') {
                             break;
@@ -468,7 +478,9 @@ pub fn parse_bytes(text: &[u8]) -> StepDoc {
                 let mut id = 0u32;
                 let mut j = i + 1;
                 while j < chunk.len() && chunk[j].is_ascii_digit() {
-                    id = id.saturating_mul(10).saturating_add((chunk[j] - b'0') as u32);
+                    id = id
+                        .saturating_mul(10)
+                        .saturating_add((chunk[j] - b'0') as u32);
                     j += 1;
                 }
                 if id > max_id {
@@ -539,17 +551,6 @@ pub fn parse_file(path: &str) -> Result<(StepDoc, Vec<String>), String> {
     }
     let doc = parse_bytes(&bytes);
     Ok((doc, notes))
-
 }
 
 // Assembly placement: walked by step_assembly.rs, which needs the entity table.
-
-
-
-
-
-
-
-
-
-

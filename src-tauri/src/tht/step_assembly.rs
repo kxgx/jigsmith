@@ -215,7 +215,9 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
             continue;
         }
         let occurrence = pr[0];
-        let Some(relation) = doc.ent(r[0]) else { continue };
+        let Some(relation) = doc.ent(r[0]) else {
+            continue;
+        };
         let rr = doc.ent_refs(relation);
         if rr.len() < 3 {
             continue;
@@ -327,13 +329,28 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
                 let mut placed = SolidBox::empty();
                 for i in 0..8 {
                     let p = [
-                        if i & 1 == 0 { local.min[0] } else { local.max[0] },
-                        if i & 2 == 0 { local.min[1] } else { local.max[1] },
-                        if i & 4 == 0 { local.min[2] } else { local.max[2] },
+                        if i & 1 == 0 {
+                            local.min[0]
+                        } else {
+                            local.max[0]
+                        },
+                        if i & 2 == 0 {
+                            local.min[1]
+                        } else {
+                            local.max[1]
+                        },
+                        if i & 4 == 0 {
+                            local.min[2]
+                        } else {
+                            local.max[2]
+                        },
                     ];
                     placed.expand_point(apply(&world, p));
                 }
-                out.push(PlacedSolid { bounds: placed, component: occurrence });
+                out.push(PlacedSolid {
+                    bounds: placed,
+                    component: occurrence,
+                });
             }
         }
         for (occ_id, o) in occs.iter().enumerate().filter(|(_, o)| o.parent == pd) {
@@ -342,19 +359,25 @@ pub fn world_solids(doc: &StepDoc) -> (Vec<PlacedSolid>, Vec<String>) {
     }
 
     if std::env::var_os("JIGSMITH_DEBUG").is_some() {
-        eprintln!("rep_of_pd={} rels={} occs={} emitted={}", rep_of_pd.len(), rels.len(), occs.len(), out.len());
+        eprintln!(
+            "rep_of_pd={} rels={} occs={} emitted={}",
+            rep_of_pd.len(),
+            rels.len(),
+            occs.len(),
+            out.len()
+        );
         for (i, b) in out.iter().take(4).enumerate() {
-            eprintln!("  [{}] x {:.2}..{:.2} y {:.2}..{:.2} z {:.2}..{:.2}", i, b.bounds.min[0], b.bounds.max[0], b.bounds.min[1], b.bounds.max[1], b.bounds.min[2], b.bounds.max[2]);
+            eprintln!(
+                "  [{}] x {:.2}..{:.2} y {:.2}..{:.2} z {:.2}..{:.2}",
+                i,
+                b.bounds.min[0],
+                b.bounds.max[0],
+                b.bounds.min[1],
+                b.bounds.max[1],
+                b.bounds.min[2],
+                b.bounds.max[2]
+            );
         }
     }
     (out, notes)
 }
-
-
-
-
-
-
-
-
-

@@ -32,8 +32,16 @@ fn main() {
                 let size = b.size();
                 println!(
                     "{},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:.4}",
-                    i, b.min[0], b.min[1], b.min[2], b.max[0], b.max[1], b.max[2],
-                    size[0], size[1], size[2]
+                    i,
+                    b.min[0],
+                    b.min[1],
+                    b.min[2],
+                    b.max[0],
+                    b.max[1],
+                    b.max[2],
+                    size[0],
+                    size[1],
+                    size[2]
                 );
             }
         }
@@ -50,10 +58,16 @@ fn main() {
                 })
                 .expect("board");
             let board = solids[board_idx].bounds;
-            println!("#board {board_idx} z {:.3}..{:.3}", board.min[2], board.max[2]);
+            println!(
+                "#board {board_idx} z {:.3}..{:.3}",
+                board.min[2], board.max[2]
+            );
             println!("#,cx,cy,cz,r");
             for c in doc.vertical_cylinders(&board) {
-                println!(",{:.3},{:.3},{:.3},{:.3}", c.center[0], c.center[1], c.center[2], c.radius);
+                println!(
+                    ",{:.3},{:.3},{:.3},{:.3}",
+                    c.center[0], c.center[1], c.center[2], c.radius
+                );
             }
         }
         return;
@@ -88,7 +102,10 @@ fn main() {
             Ok((design, _)) => {
                 println!("#,x0,y0,x1,y1,top");
                 for p in &design.plate.pockets {
-                    println!("{:.3},{:.3},{:.3},{:.3},{:.3}", p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1, p.top);
+                    println!(
+                        "{:.3},{:.3},{:.3},{:.3},{:.3}",
+                        p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1, p.top
+                    );
                 }
             }
             Err(e) => eprintln!("error: {e}"),
@@ -105,7 +122,10 @@ fn main() {
                     stats.plate_w, stats.plate_d, stats.plate_t, stats.tht_pockets, stats.smd_pockets, stats.components
                 );
                 match save_design_stl(&design, &out) {
-                    Ok(tris) => println!("wrote     : {out} ({tris} triangles, {} ms)", started.elapsed().as_millis()),
+                    Ok(tris) => println!(
+                        "wrote     : {out} ({tris} triangles, {} ms)",
+                        started.elapsed().as_millis()
+                    ),
                     Err(e) => eprintln!("error: {e}"),
                 }
             }
@@ -113,5 +133,3 @@ fn main() {
         }
     }
 }
-
-

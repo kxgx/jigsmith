@@ -150,6 +150,8 @@ function showStl(path: string) {
       disposeGizmo();
       const gizmo = new THREE.Group();
       const grid = buildGrid(Math.max(size.x, size.y) * 1.35);
+      // GridHelper lies in XZ (Y-up); turn it onto the XY plane the part stands on.
+      grid.rotation.x = Math.PI / 2;
       grid.position.set(center.x, center.y, box.min.z - 0.02);
       gizmo.add(grid);
       const axes = new THREE.AxesHelper(Math.max(size.x, size.y) * 0.35);
@@ -212,6 +214,8 @@ onMounted(() => {
   el.appendChild(renderer3d.domElement);
   const s = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(42, 1, 0.5, 8000);
+  // STL from the kernel is Z-up: the part stands on the XY plane at z = 0.
+  cam.up.set(0, 0, 1);
   cam.position.set(90, -120, 110);
   const ctl = new OrbitControls(cam, renderer3d.domElement);
   ctl.enableDamping = true;
@@ -308,4 +312,5 @@ watch(
   line-height: 1.6;
 }
 </style>
+
 

@@ -51,7 +51,12 @@ impl Rect {
     fn with_center(self, cx: f64, cy: f64) -> Self {
         let hw = (self.x1 - self.x0) * 0.5;
         let hh = (self.y1 - self.y0) * 0.5;
-        Self { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh }
+        Self {
+            x0: cx - hw,
+            y0: cy - hh,
+            x1: cx + hw,
+            y1: cy + hh,
+        }
     }
     pub fn union(&self, other: &Rect) -> Self {
         Self {
@@ -158,7 +163,15 @@ pub struct Built {
     pub notes: Vec<String>,
 }
 
-fn box_of(k: &mut Kernel, x0: f64, y0: f64, z0: f64, dx: f64, dy: f64, dz: f64) -> Option<solidcore::Brep> {
+fn box_of(
+    k: &mut Kernel,
+    x0: f64,
+    y0: f64,
+    z0: f64,
+    dx: f64,
+    dy: f64,
+    dz: f64,
+) -> Option<solidcore::Brep> {
     api::create_box(k, Point3::new(x0, y0, z0), dx, dy, dz).ok()
 }
 
@@ -204,9 +217,7 @@ pub fn build(plate: &Plate) -> Built {
             Ok(next) => body = Some(next),
             Err(e) => {
                 skipped += 1;
-                notes.push(format!(
-                    "内核拒绝了一个槽（{e}），其余槽未再切"
-                ));
+                notes.push(format!("内核拒绝了一个槽（{e}），其余槽未再切"));
                 break;
             }
         }
@@ -229,7 +240,12 @@ pub fn build(plate: &Plate) -> Built {
         Ok((record, _order)) => record,
         Err(e) => {
             notes.push(format!("内核无法导出实体：{e}"));
-            return Built { mesh: Mesh::default(), size: [plate.w, plate.d, plate.t], skipped, notes };
+            return Built {
+                mesh: Mesh::default(),
+                size: [plate.w, plate.d, plate.t],
+                skipped,
+                notes,
+            };
         }
     };
     let welded = match mesh(&record, &spec, hw.max(hd), None) {
@@ -261,11 +277,7 @@ pub fn build(plate: &Plate) -> Built {
         }
     };
 
-    let positions: Vec<[f64; 3]> = welded
-        .positions
-        .iter()
-        .map(|p| [p.x, p.y, p.z])
-        .collect();
+    let positions: Vec<[f64; 3]> = welded.positions.iter().map(|p| [p.x, p.y, p.z]).collect();
     Built {
         mesh: Mesh {
             positions,
@@ -348,10 +360,15 @@ mod tests {
 
     #[test]
     fn the_mesh_is_a_closed_shell() {
-        let built = build(&plate(20.0, 12.0, 6.0, vec![Pocket {
-            rect: Rect::new(-3.0, -2.0, 3.0, 2.0),
-            top: 4.0,
-        }]));
+        let built = build(&plate(
+            20.0,
+            12.0,
+            6.0,
+            vec![Pocket {
+                rect: Rect::new(-3.0, -2.0, 3.0, 2.0),
+                top: 4.0,
+            }],
+        ));
         // Every undirected edge must be shared by exactly two triangles.
         let mut edges: std::collections::HashMap<([i32; 3], [i32; 3]), i32> =
             std::collections::HashMap::new();
@@ -371,19 +388,9 @@ mod tests {
             }
         }
         let open = edges.values().filter(|c| **c != 2).count();
-        assert_eq!(open, 0, "{open} edges are not shared by exactly two triangles");
+        assert_eq!(
+            open, 0,
+            "{open} edges are not shared by exactly two triangles"
+        );
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
