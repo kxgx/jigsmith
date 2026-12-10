@@ -63,6 +63,7 @@ jobs:
               doomed.extend(cid for _, cid in items[1:])
 
           print(f"{len(groups)} groups, deleting {len(doomed)} older caches")
+          gone = 0
           failed = 0
           for cid in doomed:
               result = subprocess.run(
@@ -71,12 +72,17 @@ jobs:
               )
               if result.returncode == 0:
                   print(f"deleted {cid}")
+              elif "HTTP 404" in result.stderr:
+                  # Recycled between the snapshot and now; that is fine.
+                  gone += 1
               else:
-                  # 404 means it was recycled while we were looking at it.
-                  print(f"skip {cid}: {result.stderr.strip()[:120]}")
+                  print(f"::error::could not delete {cid}: {result.stderr.strip()[:200]}")
                   failed += 1
+          if gone:
+              print(f"note: {gone} caches were already recycled")
           if failed:
-              print(f"note: {failed} caches were already gone")
+              print(f"{failed} cache deletions failed")
+              sys.exit(1)
           PY
 
       - name: Report usage
