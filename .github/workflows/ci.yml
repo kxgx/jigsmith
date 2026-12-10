@@ -16,7 +16,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push supersedes the queued/in-flight run for the same ref: no stale
+  # builds, no red X on code that has already been replaced.
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -202,6 +204,7 @@ jobs:
 
       - name: Analyze
         uses: github/codeql-action/analyze@v4
+
 
 
 
