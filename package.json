@@ -1,7 +1,7 @@
 {
   "name": "jigsmith",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "JigSmith — 从 PCB 3D STEP 快速生成插件焊接治具",
   "scripts": {

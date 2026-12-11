@@ -1,6 +1,6 @@
 [package]
 name = "jigsmith"
-version = "0.1.0"
+version = "0.1.1"
 description = "JigSmith - Generate 3D-printable through-hole soldering fixtures from a PCB 3D STEP model"
 authors = ["JigSmith contributors"]
 license = "MIT"
