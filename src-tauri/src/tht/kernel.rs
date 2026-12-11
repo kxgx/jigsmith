@@ -87,6 +87,8 @@ pub struct Plate {
     pub w: f64,
     pub d: f64,
     pub t: f64,
+    /// Radius of the four outer corners; 0 keeps them square.
+    pub corner_radius: f64,
     pub pockets: Vec<Pocket>,
 }
 
@@ -192,6 +194,51 @@ pub fn build(plate: &Plate) -> Built {
 
     let mut skipped = 0usize;
     let mut body = Some(body);
+
+    // Rounded outer corners: bite the square corner off and put a quarter
+    // cylinder back, i.e. subtract (corner box − cylinder) at each corner.
+    if plate.corner_radius > 0.05 {
+        let limit = (plate.w.min(plate.d) * 0.5 - plate.t.min(1.0)).max(0.5);
+        let r = plate.corner_radius.min(limit);
+        let corners = [
+            (-hw, -hd, 1.0, 1.0),
+            (hw, -hd, -1.0, 1.0),
+            (-hw, hd, 1.0, -1.0),
+            (hw, hd, -1.0, -1.0),
+        ];
+        for (cx, cy, sx, sy) in corners {
+            let Some(base) = body.take() else {
+                break;
+            };
+            let bx = cx.min(cx + sx * r);
+            let by = cy.min(cy + sy * r);
+            let corner_box = box_of(&mut k, bx, by, 0.0, r, r, plate.t);
+            let cylinder = api::create_cylinder(
+                &mut k,
+                Point3::new(cx + sx * r, cy + sy * r, 0.0),
+                r,
+                plate.t,
+            )
+            .ok();
+            let (Some(corner_box), Some(cylinder)) = (corner_box, cylinder) else {
+                body = Some(base);
+                continue;
+            };
+            let Ok(corner_cut) = boolean_difference(&mut k, corner_box, cylinder) else {
+                body = Some(base);
+                continue;
+            };
+            match boolean_difference(&mut k, base, corner_cut) {
+                Ok(next) => body = Some(next),
+                Err(e) => {
+                    notes.push(format!("圆角失败（{e}），外框保持直角"));
+                    body = box_of(&mut k, -hw, -hd, 0.0, plate.w, plate.d, plate.t);
+                    break;
+                }
+            }
+        }
+    }
+
     for p in &plate.pockets {
         // Clip to the plate and refuse anything degenerate: a pocket entirely
         // outside must not turn into a mirrored sliver inside the plate.
@@ -294,7 +341,13 @@ mod tests {
     use super::*;
 
     fn plate(w: f64, d: f64, t: f64, pockets: Vec<Pocket>) -> Plate {
-        Plate { w, d, t, pockets }
+        Plate {
+            w,
+            d,
+            t,
+            corner_radius: 0.0,
+            pockets,
+        }
     }
 
     #[test]
@@ -318,6 +371,26 @@ mod tests {
         ));
         let v = built.mesh.volume();
         assert!((v - 392.0).abs() < 1e-3, "volume {v}");
+    }
+
+    #[test]
+    fn rounded_corners_remove_the_four_corners_only() {
+        let square = build(&plate(40.0, 30.0, 6.0, vec![])).mesh.volume().abs();
+        let mut rounded = plate(40.0, 30.0, 6.0, vec![]);
+        rounded.corner_radius = 4.0;
+        let built = build(&rounded);
+        let v = built.mesh.volume().abs();
+        // 4 corners of (r^2 - pi r^2/4) * t, r = 4, t = 6.
+        let expected = square - 4.0 * (16.0 - std::f64::consts::PI * 16.0 / 4.0) * 6.0;
+        assert!((v - expected).abs() < 2.0, "volume {v} vs {expected}");
+    }
+
+    #[test]
+    fn a_zero_corner_radius_keeps_the_plate_square() {
+        let mut flat = plate(40.0, 30.0, 6.0, vec![]);
+        flat.corner_radius = 0.0;
+        let v = build(&flat).mesh.volume().abs();
+        assert!((v - 40.0 * 30.0 * 6.0).abs() < 1e-3, "volume {v}");
     }
 
     #[test]

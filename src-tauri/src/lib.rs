@@ -97,52 +97,62 @@ pub fn install_crash_log() {
     }));
 }
 
-/// The WebView2 profile folder, trying a few writable locations.
-fn webview_data_dir(app: &tauri::App) -> PathBuf {
+/// The WebView2 profile folder candidates, in the order they are tried.
+fn webview_data_dirs(app: &tauri::App) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
     if let Ok(dir) = app.path().app_local_data_dir() {
-        let candidate = dir.join("WebView2");
-        if std::fs::create_dir_all(&candidate).is_ok() {
-            return candidate;
+        dirs.push(dir.join("WebView2"));
+    }
+    dirs.push(std::env::temp_dir().join("jigsmith-webview2"));
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            dirs.push(dir.join("JigSmithData"));
         }
     }
-    let temp = std::env::temp_dir().join("jigsmith-webview2");
-    if std::fs::create_dir_all(&temp).is_ok() {
-        return temp;
-    }
-    let beside_exe = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.join("JigSmithData")))
-        .unwrap_or_else(|| temp.clone());
-    let _ = std::fs::create_dir_all(&beside_exe);
-    beside_exe
+    dirs
 }
 
-pub fn run() {
-    let mut builder = tauri::Builder::default();
-
-    builder = builder.setup(|app| {
-        let data_dir = webview_data_dir(app);
-        append(&format!("--- webview data dir: {:?} ---", data_dir));
-        match tauri::WebviewWindowBuilder::new(
-            app,
-            "main",
-            tauri::WebviewUrl::App("index.html".into()),
-        )
+fn build_main_window(app: &tauri::App, data_dir: PathBuf) -> tauri::Result<tauri::WebviewWindow> {
+    tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
         .title("JigSmith 治具匠")
         .inner_size(1320.0, 860.0)
         .min_inner_size(1000.0, 620.0)
         .resizable(true)
         .data_directory(data_dir)
         .build()
-        {
-            Ok(_) => {
-                append("--- window built ---");
-                Ok(())
+}
+
+pub fn run() {
+    let mut builder = tauri::Builder::default();
+
+    builder = builder.setup(|app| {
+        // A locked profile folder (a stale WebView2, a second instance, an
+        // antivirus scan) makes the build fail with ERROR_BUSY; walk the
+        // candidates instead of dying on the first one.
+        let mut last_error = None;
+        for dir in webview_data_dirs(app) {
+            if std::fs::create_dir_all(&dir).is_err() {
+                append(&format!(
+                    "--- skip webview data dir {:?} (not writable) ---",
+                    dir
+                ));
+                continue;
             }
-            Err(err) => {
-                append(&format!("!!! window failed: {err}"));
-                Err(Box::new(err) as Box<dyn std::error::Error>)
+            append(&format!("--- webview data dir: {:?} ---", dir));
+            match build_main_window(app, dir.clone()) {
+                Ok(_) => {
+                    append("--- window built ---");
+                    return Ok(());
+                }
+                Err(err) => {
+                    append(&format!("!!! window failed with {dir:?}: {err}"));
+                    last_error = Some(err);
+                }
             }
+        }
+        match last_error {
+            Some(err) => Err(Box::new(err) as Box<dyn std::error::Error>),
+            None => Err("没有可写的 WebView2 数据目录".into()),
         }
     });
 

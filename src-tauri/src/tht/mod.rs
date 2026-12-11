@@ -230,6 +230,7 @@ pub struct ParamsDto {
     pub rim: f64,
     pub floor: f64,
     pub thickness: f64,
+    pub corner_radius: f64,
     pub notch: bool,
     /// "auto" (default) decides from the model; "top"/"bottom" force the face.
     pub component_side: Option<String>,
@@ -251,6 +252,7 @@ impl Default for ParamsDto {
             rim: p.rim,
             floor: p.floor,
             thickness: p.thickness,
+            corner_radius: p.corner_radius,
             notch: p.notch,
             component_side: None,
         }
@@ -282,6 +284,7 @@ impl ParamsDto {
             rim: self.rim.clamp(2.0, 100.0),
             floor: self.floor.clamp(1.0, 50.0),
             thickness: self.thickness.clamp(0.0, 200.0),
+            corner_radius: self.corner_radius.clamp(0.0, 50.0),
             notch: self.notch,
             notch_width: 10.0,
             notch_depth: 3.0,

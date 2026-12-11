@@ -38,6 +38,8 @@ pub struct Params {
     pub floor: f64,
     /// Plate thickness; 0 means "as thick as the tallest part needs".
     pub thickness: f64,
+    /// Radius of the four outer plate corners; 0 keeps them square (mm).
+    pub corner_radius: f64,
     /// Cut finger notches next to the board edge.
     pub notch: bool,
     pub notch_width: f64,
@@ -59,6 +61,7 @@ impl Default for Params {
             rim: 12.0,
             floor: 4.0,
             thickness: 0.0,
+            corner_radius: 3.0,
             notch: true,
             notch_width: 10.0,
             notch_depth: 3.0,
@@ -358,6 +361,7 @@ pub fn design(board: Board, parts: &[(Rect, f64, f64)], holes: &[[f64; 2]], p: &
             w: outer.width(),
             d: outer.height(),
             t,
+            corner_radius: p.corner_radius,
             pockets: all,
         },
         board,
