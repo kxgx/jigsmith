@@ -39,5 +39,5 @@ solidcore 的 `NOTICE`、`ATTRIBUTION.md` 与 Apache-2.0 `LICENSE` 全文随仓�
 ## Mason（MIT）
 
 <https://github.com/NingZiXi/mason> — JigSmith 由它 fork 而来：桌面外壳、构建脚本、
-`src-tauri/icons/` 下的应用图标、`LICENSE` 原文均沿用自 Mason，版权归其作者。
+`LICENSE` 原文沿用自 Mason，版权归其作者。应用图标由 `public/logo.svg` 生成，版权归本仓库。
 

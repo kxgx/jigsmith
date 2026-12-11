@@ -40,6 +40,7 @@ export interface Params {
   rim: number;
   floor: number;
   thickness: number;
+  cornerRadius: number;
   notch: boolean;
   componentSide: 'auto' | 'top' | 'bottom';
 }
@@ -78,6 +79,7 @@ export const defaultParams: Params = {
   rim: 12,
   floor: 4,
   thickness: 0,
+  cornerRadius: 3,
   notch: true,
   componentSide: 'auto',
 };

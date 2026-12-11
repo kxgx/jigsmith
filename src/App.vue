@@ -224,6 +224,10 @@ onMounted(async () => {
             <ElInputNumber v-model="params.floor" :min="1" :max="20" :step="0.5" :precision="1" size="small" />
           </div>
           <div class="row">
+            <label>{{ t("param.corner") }}<span class="hint">{{ t("param.cornerHint") }}</span></label>
+            <ElInputNumber v-model="params.cornerRadius" :min="0" :max="30" :step="1" :precision="1" size="small" />
+          </div>
+          <div class="row">
             <label>{{ t("param.thickness") }}<span class="hint">{{ t("param.thicknessHint") }}</span></label>
             <ElInputNumber v-model="params.thickness" :min="0" :max="60" :step="1" :precision="1" size="small" />
           </div>

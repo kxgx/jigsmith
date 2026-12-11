@@ -80,8 +80,8 @@ JigSmith는 **PCB의 3D STEP 모델에서 스루홀(THT) 납땜 지그를 생성
   쓰고, 실패 시 네이티브 메시지 박스를 띄웁니다;
 - WebView2 데이터 폴더 3단계 대체(`%LOCALAPPDATA%` → `%TEMP%` → exe 옆
   `JigSmithData`), 제한된 토큰에서도 시작;
-- 모든 파라미터 조정 가능: 여유, 깊이 여유, 단차, 병합 간격, 병합 상한, 림, 바닥 두께,
-  플레이트 두께, 보드 노치.
+- 모든 파라미터 조정 가능: 여유, 깊이 여유, 단차, 병합 간격, 병합 상한, 림, 외곽 모서리
+  반경(0 = 직각), 바닥 두께, 플레이트 두께, 보드 노치.
 
 ## 🖼️ 화면
 
@@ -229,7 +229,8 @@ exe 옆의 `jigsmith-startup.log`(다음 `%TEMP%\jigsmith-startup.log`)를 확�
 
 ## 🙏 감사의 말
 
-- [Mason](https://github.com/NingZiXi/mason) — 데스크톱 셸, 빌드 체인, 아이콘;
+- [Mason](https://github.com/NingZiXi/mason) — 데스크톱 셸과 빌드 체인;
+- 앱 아이콘은 `public/logo.svg`에서 생성;
 - [solidcore](https://github.com/tangency-labs/solidcore) — B-rep 커널(NVIDIA SMLib의
   Rust 포팅, Apache-2.0);
 - [Tauri](https://tauri.app), [Vue 3](https://vuejs.org),

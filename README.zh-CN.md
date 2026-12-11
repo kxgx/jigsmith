@@ -77,8 +77,8 @@ JigSmith 换了个判断：
   原生消息框；
 - WebView2 数据目录三级回退（`%LOCALAPPDATA%` → `%TEMP%` → exe 同目录 `JigSmithData`），
   受限令牌下也能启动；
-- 参数可调：让位、深度余量、台阶高度、合并间距、合并上限、外框余量、底部余厚、板厚、
-  取板缺口。
+- 参数可调：让位、深度余量、台阶高度、合并间距、合并上限、外框余量、外框圆角（0 = 直角）、
+  底部余厚、板厚、取板缺口。
 
 ## 🖼️ 界面
 
@@ -215,14 +215,15 @@ A：当前是单面治具：只处理朝下的那一面，另一面的元件会�
 
 ## 📄 许可证
 
-[MIT](./LICENSE)。桌面外壳、构建链与图标来自
-[Mason](https://github.com/NingZiXi/mason)（MIT）；几何内核是
+[MIT](./LICENSE)。桌面外壳与构建链来自
+[Mason](https://github.com/NingZiXi/mason)（MIT），应用图标由 `public/logo.svg` 生成；几何内核是
 [solidcore](https://github.com/tangency-labs/solidcore)（Apache-2.0），第三方声明见
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
 
 ## 🙏 致谢
 
-- [Mason 泥瓦匠](https://github.com/NingZiXi/mason) — 桌面外壳、构建链与图标；
+- [Mason 泥瓦匠](https://github.com/NingZiXi/mason) — 桌面外壳与构建链；
+- 应用图标由本仓库的 `public/logo.svg` 生成；
 - [solidcore](https://github.com/tangency-labs/solidcore) — B-rep 内核（NVIDIA SMLib 的
   Rust 移植，Apache-2.0）；
 - [Tauri](https://tauri.app)、[Vue 3](https://vuejs.org)、[Element Plus](https://element-plus.org)、

@@ -92,7 +92,8 @@ booleans and meshing) and exports a sliceable STL.
 - WebView2 data directory falls back three times (`%LOCALAPPDATA%` → `%TEMP%` →
   `JigSmithData` next to the exe), so it also starts under a restricted token;
 - Every pocket parameter is adjustable: clearances, depth clearance, step, merge
-  gap, merge cap, rim, floor, plate thickness, board notch.
+  gap, merge cap, rim, floor, plate thickness, outer corner radius (0 = square),
+  board notch.
 
 ## 🖼️ Interface
 
@@ -241,14 +242,15 @@ the other side are reported as a count in the notes.
 
 ## 📄 License
 
-[MIT](./LICENSE). The desktop shell, build chain and icons come from
-[Mason](https://github.com/NingZiXi/mason) (MIT); the geometry kernel is
+[MIT](./LICENSE). The desktop shell and build chain come from
+[Mason](https://github.com/NingZiXi/mason) (MIT), the icon from `public/logo.svg`; the geometry kernel is
 [solidcore](https://github.com/tangency-labs/solidcore) (Apache-2.0). See
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
 ## 🙏 Credits
 
-- [Mason](https://github.com/NingZiXi/mason) — desktop shell, build chain, icons;
+- [Mason](https://github.com/NingZiXi/mason) — desktop shell and build chain;
+- The application icon is generated from `public/logo.svg`;
 - [solidcore](https://github.com/tangency-labs/solidcore) — B-rep kernel (Rust port
   of NVIDIA SMLib, Apache-2.0);
 - [Tauri](https://tauri.app), [Vue 3](https://vuejs.org),

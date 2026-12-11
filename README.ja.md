@@ -84,7 +84,7 @@ JigSmith は、**PCB の 3D STEP モデルからスルーホール（THT）は�
 - WebView2 のデータフォルダは 3 段フォールバック（`%LOCALAPPDATA%` → `%TEMP%` →
   exe 隣の `JigSmithData`）。制限されたトークンでも起動できます；
 - パラメータはすべて調整可能：クリアランス、深さ余裕、ステップ、マージ間隔、マージ上限、
-  リム、底面厚、プレート厚、基板ノッチ。
+  リム、外側コーナー半径（0 = 直角）、底面厚、プレート厚、基板ノッチ。
 
 ## 🖼️ 画面
 
@@ -233,7 +233,8 @@ exe と同じフォルダの `jigsmith-startup.log`（次に `%TEMP%\jigsmith-st
 
 ## 🙏 謝辞
 
-- [Mason](https://github.com/NingZiXi/mason) — デスクトップシェル、ビルドチェーン、アイコン；
+- [Mason](https://github.com/NingZiXi/mason) — デスクトップシェルとビルドチェーン；
+- アプリアイコンは `public/logo.svg` から生成；
 - [solidcore](https://github.com/tangency-labs/solidcore) — B-rep カーネル（NVIDIA
   SMLib の Rust 移植、Apache-2.0）；
 - [Tauri](https://tauri.app)、[Vue 3](https://vuejs.org)、
